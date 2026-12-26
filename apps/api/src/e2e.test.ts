@@ -332,4 +332,100 @@ describe('LIMS Hybrid SaaS End-to-End Integration Suite', () => {
     expect(recalls.data.length).toBeGreaterThan(0);
     expect(recalls.data[0].whatsappRecallLink).toMatch(/^https:\/\/wa\.me\/20\d+\?text=/);
   });
+
+  it('verifies Control Panel Feature Flags (Enabled / Disabled) gating and full execution of Doctor Portal, Family Wallet, HL7/ASTM Analyzer Interface, and Online Payments', async () => {
+    // 1. Ensure optional add-ons start Disabled (403 Forbidden when disabled)
+    await api('/api/v1/tenants/features', {
+      method: 'PATCH',
+      body: {
+        flags: {
+          doctorPortal: false,
+          familyWallet: false,
+          analyzerInterface: false,
+          whatsappCloudAndPayments: false,
+        },
+        channel: 'WEB',
+      },
+    });
+    expect((await api('/api/v1/addons/doctor-portal/overview')).status).toBe(403);
+    expect((await api('/api/v1/addons/family-wallet')).status).toBe(403);
+    expect((await api('/api/v1/addons/analyzers')).status).toBe(403);
+    expect((await api('/api/v1/addons/online-payments/overview')).status).toBe(403);
+
+    // 2. Enable all 4 expansion modules live (simulating Mobile Admin App toggle)
+    const enabledRes = await api('/api/v1/tenants/features', {
+      method: 'PATCH',
+      body: {
+        flags: {
+          doctorPortal: true,
+          familyWallet: true,
+          analyzerInterface: true,
+          whatsappCloudAndPayments: true,
+        },
+        channel: 'MOBILE_ADMIN_APP',
+      },
+    });
+    expect(enabledRes.status).toBe(200);
+    expect(enabledRes.data.flags.doctorPortal).toBe(true);
+    expect(enabledRes.data.flags.analyzerInterface).toBe(true);
+
+    // 3. Doctor Referral Portal + Biomarker Trends
+    const docOverview = await api('/api/v1/addons/doctor-portal/overview');
+    expect(docOverview.status).toBe(200);
+    expect(docOverview.data.doctors.length).toBeGreaterThan(0);
+    const firstPatientId = docOverview.data.recentVisits[0].patient.id;
+    const trends = await api(`/api/v1/addons/doctor-portal/patients/${firstPatientId}/trends`);
+    expect(trends.status).toBe(200);
+    expect(trends.data.patient.id).toBe(firstPatientId);
+
+    // 4. Family Health Wallet + Preventive Bundles
+    const walletRes = await api('/api/v1/addons/family-wallet');
+    expect(walletRes.status).toBe(200);
+    expect(walletRes.data.wallets.length).toBeGreaterThan(0);
+    expect(walletRes.data.preventiveBundles.length).toBeGreaterThanOrEqual(4);
+
+    // 5. ASTM / HL7 Automated Analyzer Ingestion against a real sample barcode
+    const analyzersOverview = await api('/api/v1/addons/analyzers');
+    expect(analyzersOverview.status).toBe(200);
+    const targetSample = analyzersOverview.data.recentSamples.find((s: any) => s.orders?.length > 0);
+    expect(targetSample).toBeDefined();
+    const ingestRes = await api('/api/v1/addons/analyzers/ingest', {
+      method: 'POST',
+      body: {
+        protocol: 'HL7',
+        analyzerName: 'Roche Cobas c311',
+        sampleBarcode: targetSample.barcode,
+        rawPayload: 'MSH|^~\\&|COBAS|LAB|LIMS|EDGE|20261226||ORU^R01|1|P|2.5\nOBX|1|NM|CHOL||195|mg/dL\nOBX|2|NM|HBA1C||6.0|%\nOBX|3|NM|TSH||2.4|uIU/mL',
+      },
+    });
+    expect(ingestRes.status).toBe(201);
+    expect(ingestRes.data.parsedCount).toBe(3);
+
+    // 6. Online Payments & Auto WhatsApp Cloud Unlock
+    const payOverview = await api('/api/v1/addons/online-payments/overview');
+    expect(payOverview.status).toBe(200);
+    const targetVisitId = payOverview.data.visits[0].id;
+    const settleRes = await api(`/api/v1/addons/online-payments/settle/${targetVisitId}`, {
+      method: 'POST',
+      body: { provider: 'INSTAPAY' },
+    });
+    expect(settleRes.status).toBe(201);
+    expect(settleRes.data.isFinancialUnlocked).toBe(true);
+
+    // 7. Reset optional add-ons back to default Disabled (ready for Lab Owner to toggle ON in Control Panel)
+    const resetRes = await api('/api/v1/tenants/features', {
+      method: 'PATCH',
+      body: {
+        flags: {
+          doctorPortal: false,
+          familyWallet: false,
+          analyzerInterface: false,
+          whatsappCloudAndPayments: false,
+        },
+        channel: 'WEB',
+      },
+    });
+    expect(resetRes.status).toBe(200);
+    expect((await api('/api/v1/addons/doctor-portal/overview')).status).toBe(403);
+  });
 });

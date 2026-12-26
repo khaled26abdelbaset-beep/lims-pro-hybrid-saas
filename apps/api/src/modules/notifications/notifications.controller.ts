@@ -206,6 +206,15 @@ export class NotificationsAndBiController {
    */
   @Get('analytics/recalls')
   async getChronicPatientRecalls(@CurrentUser() user: AuthUser) {
+    const sub = await this.prisma.subscription.findFirst({
+      where: { tenantId: user.tenantId },
+      orderBy: { createdAt: 'desc' },
+    });
+    const flags = (sub?.featureFlags ?? {}) as Record<string, boolean>;
+    if (flags.chronicRecallEngine === false) {
+      return [];
+    }
+
     const tenant = await this.prisma.tenant.findUnique({ where: { id: user.tenantId } });
     const orders = await this.prisma.visitOrder.findMany({
       where: {

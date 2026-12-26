@@ -6,6 +6,7 @@ import { generateLicenseKeyPair, signLicenseToken, verifyLicenseToken } from '@l
 import { PrismaService } from '../../common/prisma.service';
 import { RealtimeService } from '../../common/realtime.service';
 import { AuthUser, CurrentUser, Roles } from '../../common/auth.guard';
+import { DEFAULT_LAB_FEATURES, FeatureKey, LAB_FEATURE_CATALOG } from '../addons/addons.controller';
 
 @Controller('api/v1/tenants')
 export class TenantsController {
@@ -20,6 +21,94 @@ export class TenantsController {
       where: { id: user.tenantId },
       include: { branches: true },
     });
+  }
+
+  /**
+   * Returns all toggleable Lab Control Panel feature flags (Enabled / Disabled)
+   * alongside Arabic/English catalog metadata for both Web & Mobile Admin App.
+   */
+  @Get('features')
+  async getLabFeatures(@CurrentUser() user: AuthUser) {
+    const sub = await this.prisma.subscription.findFirst({
+      where: { tenantId: user.tenantId },
+      orderBy: { createdAt: 'desc' },
+    });
+    const stored = (sub?.featureFlags ?? {}) as Record<string, boolean>;
+    const flags: Record<FeatureKey, boolean> = {
+      chronicRecallEngine: stored.chronicRecallEngine ?? DEFAULT_LAB_FEATURES.chronicRecallEngine,
+      customSignatureStampUpload: stored.customSignatureStampUpload ?? DEFAULT_LAB_FEATURES.customSignatureStampUpload,
+      doctorPortal: stored.doctorPortal ?? DEFAULT_LAB_FEATURES.doctorPortal,
+      familyWallet: stored.familyWallet ?? DEFAULT_LAB_FEATURES.familyWallet,
+      analyzerInterface: stored.analyzerInterface ?? DEFAULT_LAB_FEATURES.analyzerInterface,
+      whatsappCloudAndPayments: stored.whatsappCloudAndPayments ?? DEFAULT_LAB_FEATURES.whatsappCloudAndPayments,
+    };
+    return {
+      flags,
+      catalog: LAB_FEATURE_CATALOG.map((item) => ({
+        ...item,
+        enabled: flags[item.key],
+      })),
+    };
+  }
+
+  /**
+   * Enables or Disables any optional Lab Module from the Control Panel (Web or Mobile Admin App)
+   * and broadcasts FEATURES_UPDATED live via SSE so sidebars & UI update instantaneously!
+   */
+  @Roles('LAB_OWNER', 'SUPER_ADMIN')
+  @Patch('features')
+  async updateLabFeatures(
+    @CurrentUser() user: AuthUser,
+    @Body() body: { flags: Partial<Record<FeatureKey, boolean>>; channel?: string },
+  ) {
+    const sub = await this.prisma.subscription.findFirst({
+      where: { tenantId: user.tenantId },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!sub) {
+      throw new Error('No subscription record found for tenant');
+    }
+
+    const prevFlags = (sub.featureFlags ?? {}) as Record<string, boolean>;
+    const nextFlags = { ...DEFAULT_LAB_FEATURES, ...prevFlags, ...(body.flags ?? {}) };
+
+    await this.prisma.subscription.update({
+      where: { id: sub.id },
+      data: { featureFlags: nextFlags as any },
+    });
+
+    await this.prisma.recordAudit({
+      tenantId: user.tenantId,
+      actorUserId: user.userId,
+      actorName: user.fullNameAr,
+      channel: body.channel ?? 'WEB',
+      action: 'FEATURES_UPDATED',
+      entityType: 'TENANT_SUBSCRIPTION',
+      entityId: sub.id,
+      beforeData: prevFlags,
+      afterData: nextFlags,
+    });
+
+    const changedKeys = Object.entries(body.flags ?? {})
+      .map(([k, v]) => `${k}: ${v ? 'مُفعّل' : 'غير مُفعّل'}`)
+      .join('، ');
+
+    this.realtime.emit({
+      tenantId: user.tenantId,
+      type: 'FEATURES_UPDATED',
+      channel: (body.channel as 'WEB' | 'MOBILE_ADMIN') ?? 'WEB',
+      summaryAr: `تم تحديث ميزات لوحة التحكم (${changedKeys}) بواسطة ${user.fullNameAr}`,
+      entityType: 'TENANT_SUBSCRIPTION',
+      entityId: sub.id,
+    });
+
+    return {
+      flags: nextFlags,
+      catalog: LAB_FEATURE_CATALOG.map((item) => ({
+        ...item,
+        enabled: Boolean((nextFlags as Record<string, boolean>)[item.key]),
+      })),
+    };
   }
 
   @Roles('SUPER_ADMIN', 'LAB_OWNER')

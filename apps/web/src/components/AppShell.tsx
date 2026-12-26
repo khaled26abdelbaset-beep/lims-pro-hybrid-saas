@@ -40,18 +40,31 @@ const NAV_GROUPS = [
       { href: '/report-designer', label: 'تنسيق الفاتورة والتقرير', icon: 'printer' },
       { href: '/billing', label: 'الخزينة والورديات والموافقات', icon: 'billing' },
       { href: '/notifications', label: 'واتساب ومتابعة المرضى', icon: 'qr' },
+      { href: '/features', label: 'إدارة الميزات (مفعل / معطل)', icon: 'saas' },
       { href: '/saas', label: 'SaaS والمزامنة والتدقيق', icon: 'saas' },
     ],
   },
 ];
 
 export function AppShell({ children, title }: { children: React.ReactNode; title: string }) {
-  const { session, loadingSession, darkMode, setDarkMode, lastEvent, logout } = useLims();
+  const { session, loadingSession, darkMode, setDarkMode, features, lastEvent, logout } = useLims();
   const pathname = usePathname();
   const router = useRouter();
   const [cmdOpen, setCmdOpen] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
   const [syncPending, setSyncPending] = useState(0);
+
+  const dynamicAddonItems = [
+    ...(features.doctorPortal ? [{ href: '/doctor-portal', label: 'بوابة الطبيب المحوّل', icon: 'results' }] : []),
+    ...(features.familyWallet ? [{ href: '/family-wallet', label: 'محفظة العائلة والباقات', icon: 'reception' }] : []),
+    ...(features.analyzerInterface ? [{ href: '/analyzers', label: 'ربط الأجهزة (ASTM/HL7)', icon: 'samples' }] : []),
+    ...(features.whatsappCloudAndPayments ? [{ href: '/online-payments', label: 'واتساب والدفع الإلكتروني', icon: 'billing' }] : []),
+  ];
+
+  const resolvedNavGroups =
+    dynamicAddonItems.length > 0
+      ? [...NAV_GROUPS, { title: 'الميزات الإضافية المفعّلة ⚡', items: dynamicAddonItems }]
+      : NAV_GROUPS;
 
   useEffect(() => {
     if (!loadingSession && !session) {
@@ -83,7 +96,7 @@ export function AppShell({ children, title }: { children: React.ReactNode; title
     );
   }
 
-  const flatItems = NAV_GROUPS.flatMap((g) => g.items);
+  const flatItems = resolvedNavGroups.flatMap((g) => g.items);
 
   return (
     <div className="min-h-screen flex bg-canvas text-ink">
@@ -98,7 +111,7 @@ export function AppShell({ children, title }: { children: React.ReactNode; title
         </div>
 
         <nav className="flex-1 overflow-y-auto p-3 space-y-4">
-          {NAV_GROUPS.map((group) => (
+          {resolvedNavGroups.map((group) => (
             <div key={group.title} className="space-y-1">
               <div className="px-2.5 text-[11px] font-bold text-muted">{group.title}</div>
               {group.items.map((item) => {

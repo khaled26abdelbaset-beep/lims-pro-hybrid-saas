@@ -10,6 +10,8 @@ interface BrandingForm {
   nameAr: string;
   nameEn: string;
   logoDataUrl: string;
+  signatureDataUrl: string;
+  stampDataUrl: string;
   primaryColor: string;
   accentColor: string;
   phone: string;
@@ -40,6 +42,8 @@ const DEFAULT_FORM: BrandingForm = {
   nameAr: '',
   nameEn: '',
   logoDataUrl: '',
+  signatureDataUrl: '',
+  stampDataUrl: '',
   primaryColor: '#0F766E',
   accentColor: '#0369A1',
   phone: '',
@@ -75,7 +79,7 @@ const BRAND_PRESETS = [
 ];
 
 export default function ReportDesignerPage() {
-  const { liveVersion } = useLims();
+  const { liveVersion, features } = useLims();
   const [form, setForm] = useState<BrandingForm>(DEFAULT_FORM);
   const [activeTab, setActiveTab] = useState<'brand' | 'owner' | 'layout' | 'whatsapp'>('brand');
   const [previewMode, setPreviewMode] = useState<'report' | 'invoice'>('report');
@@ -96,6 +100,8 @@ export default function ReportDesignerPage() {
       nameAr: tenant?.nameAr ?? '',
       nameEn: tenant?.nameEn ?? '',
       logoDataUrl: b.logoDataUrl ?? '',
+      signatureDataUrl: b.signatureDataUrl ?? '',
+      stampDataUrl: b.stampDataUrl ?? '',
       primaryColor: b.primaryColor ?? '#0F766E',
       accentColor: b.accentColor ?? '#0369A1',
       phone: b.phone ?? '',
@@ -450,6 +456,88 @@ export default function ReportDesignerPage() {
                     />
                   </label>
                 </div>
+
+                {features.customSignatureStampUpload && (
+                  <div className="pt-2 border-t border-line grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                    <div className="p-2.5 rounded-lg bg-elevated border border-line space-y-2">
+                      <div className="font-bold">صورة التوقيع الحقيقي للطبيب (PNG)</div>
+                      {form.signatureDataUrl && (
+                        <img
+                          src={form.signatureDataUrl}
+                          alt="Signature"
+                          className="h-12 object-contain bg-white rounded border border-line p-1"
+                        />
+                      )}
+                      <div className="flex items-center gap-2">
+                        <label className="px-2.5 py-1 rounded bg-brand text-white font-bold cursor-pointer">
+                          رفع صورة التوقيع
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              const reader = new FileReader();
+                              reader.onload = () =>
+                                typeof reader.result === 'string' &&
+                                setForm((p) => ({ ...p, signatureDataUrl: reader.result as string }));
+                              reader.readAsDataURL(file);
+                            }}
+                            className="hidden"
+                          />
+                        </label>
+                        {form.signatureDataUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setForm({ ...form, signatureDataUrl: '' })}
+                            className="text-red-600 font-semibold"
+                          >
+                            مسح
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="p-2.5 rounded-lg bg-elevated border border-line space-y-2">
+                      <div className="font-bold">صورة الختم الرسمي للمعمل (PNG)</div>
+                      {form.stampDataUrl && (
+                        <img
+                          src={form.stampDataUrl}
+                          alt="Official Stamp"
+                          className="h-12 object-contain bg-white rounded border border-line p-1"
+                        />
+                      )}
+                      <div className="flex items-center gap-2">
+                        <label className="px-2.5 py-1 rounded bg-brand text-white font-bold cursor-pointer">
+                          رفع صورة الختم
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (!file) return;
+                              const reader = new FileReader();
+                              reader.onload = () =>
+                                typeof reader.result === 'string' &&
+                                setForm((p) => ({ ...p, stampDataUrl: reader.result as string }));
+                              reader.readAsDataURL(file);
+                            }}
+                            className="hidden"
+                          />
+                        </label>
+                        {form.stampDataUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setForm({ ...form, stampDataUrl: '' })}
+                            className="text-red-600 font-semibold"
+                          >
+                            مسح
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 

@@ -5,6 +5,8 @@ import { AuthUser, CurrentUser, Public } from '../../common/auth.guard';
 
 interface LabBrandingConfig {
   logoDataUrl?: string;
+  signatureDataUrl?: string;
+  stampDataUrl?: string;
   primaryColor?: string;
   accentColor?: string;
   phone?: string;
@@ -432,21 +434,25 @@ export class ReportingController {
     const consultantQualAr = branding.consultantQualificationsAr || '';
 
     const signatureSvg = showSignature
-      ? `<svg width="110" height="34" viewBox="0 0 140 44" fill="none" style="margin:2px 0;">
-          <path d="M12 32 C 26 10, 38 38, 52 22 C 64 10, 74 34, 92 20 C 104 12, 114 28, 130 16" stroke="${accentColor}" stroke-width="2.2" stroke-linecap="round" fill="none"/>
-          <path d="M22 36 Q 70 30, 122 34" stroke="${primaryColor}" stroke-width="1.2" stroke-dasharray="3 2" opacity="0.6"/>
-        </svg>`
+      ? branding.signatureDataUrl
+        ? `<img src="${escapeHtml(branding.signatureDataUrl)}" alt="Doctor Signature" style="max-height:46px;max-width:130px;object-fit:contain;margin:2px auto;display:block;" />`
+        : `<svg width="110" height="34" viewBox="0 0 140 44" fill="none" style="margin:2px 0;">
+            <path d="M12 32 C 26 10, 38 38, 52 22 C 64 10, 74 34, 92 20 C 104 12, 114 28, 130 16" stroke="${accentColor}" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+            <path d="M22 36 Q 70 30, 122 34" stroke="${primaryColor}" stroke-width="1.2" stroke-dasharray="3 2" opacity="0.6"/>
+          </svg>`
       : '';
 
     const stampSvg = showStamp
-      ? `<svg width="82" height="82" viewBox="0 0 100 100" style="opacity:0.86;transform:rotate(-8deg);">
-          <circle cx="50" cy="50" r="45" fill="none" stroke="${primaryColor}" stroke-width="2.5"/>
-          <circle cx="50" cy="50" r="39" fill="none" stroke="${primaryColor}" stroke-width="1" stroke-dasharray="3 2"/>
-          <text x="50" y="34" text-anchor="middle" font-size="8" font-weight="800" fill="${primaryColor}">CERTIFIED LAB</text>
-          <text x="50" y="51" text-anchor="middle" font-size="9.5" font-weight="900" fill="${primaryColor}">ISO 15189</text>
-          <text x="50" y="64" text-anchor="middle" font-size="7.5" font-weight="700" fill="${primaryColor}">APPROVED</text>
-          <text x="50" y="76" text-anchor="middle" font-size="6.5" fill="${primaryColor}">${escapeHtml(visit.visitNumber)}</text>
-        </svg>`
+      ? branding.stampDataUrl
+        ? `<img src="${escapeHtml(branding.stampDataUrl)}" alt="Official Lab Stamp" style="max-height:84px;max-width:84px;object-fit:contain;margin:2px auto;display:block;opacity:0.92;" />`
+        : `<svg width="82" height="82" viewBox="0 0 100 100" style="opacity:0.86;transform:rotate(-8deg);">
+            <circle cx="50" cy="50" r="45" fill="none" stroke="${primaryColor}" stroke-width="2.5"/>
+            <circle cx="50" cy="50" r="39" fill="none" stroke="${primaryColor}" stroke-width="1" stroke-dasharray="3 2"/>
+            <text x="50" y="34" text-anchor="middle" font-size="8" font-weight="800" fill="${primaryColor}">CERTIFIED LAB</text>
+            <text x="50" y="51" text-anchor="middle" font-size="9.5" font-weight="900" fill="${primaryColor}">ISO 15189</text>
+            <text x="50" y="64" text-anchor="middle" font-size="7.5" font-weight="700" fill="${primaryColor}">APPROVED</text>
+            <text x="50" y="76" text-anchor="middle" font-size="6.5" fill="${primaryColor}">${escapeHtml(visit.visitNumber)}</text>
+          </svg>`
       : '';
 
     return `<!DOCTYPE html>

@@ -21,6 +21,7 @@ import { HomeVisitsController } from './modules/home-visits/home-visits.controll
 import { InventoryController } from './modules/inventory/inventory.controller';
 import { QualityController } from './modules/quality/quality.controller';
 import { NotificationsAndBiController } from './modules/notifications/notifications.controller';
+import { AddonsController } from './modules/addons/addons.controller';
 
 @Module({
   controllers: [
@@ -42,6 +43,7 @@ import { NotificationsAndBiController } from './modules/notifications/notificati
     InventoryController,
     QualityController,
     NotificationsAndBiController,
+    AddonsController,
   ],
   providers: [
     PrismaService,

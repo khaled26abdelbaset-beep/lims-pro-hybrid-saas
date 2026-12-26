@@ -7,7 +7,7 @@ import { useLims } from '@/context/LimsContext';
 import { apiRequest } from '@/lib/api';
 
 export default function NotificationsPage() {
-  const { liveVersion } = useLims();
+  const { liveVersion, features } = useLims();
   const [logs, setLogs] = useState<any[]>([]);
   const [visits, setVisits] = useState<any[]>([]);
   const [recalls, setRecalls] = useState<any[]>([]);
@@ -17,7 +17,7 @@ export default function NotificationsPage() {
     const [n, v, r] = await Promise.all([
       apiRequest('/api/v1/notifications'),
       apiRequest('/api/v1/visits'),
-      apiRequest('/api/v1/analytics/recalls').catch(() => []),
+      features.chronicRecallEngine ? apiRequest('/api/v1/analytics/recalls').catch(() => []) : Promise.resolve([]),
     ]);
     setLogs(n ?? []);
     setVisits(v ?? []);
@@ -26,7 +26,7 @@ export default function NotificationsPage() {
 
   useEffect(() => {
     load().catch(() => {});
-  }, [liveVersion]);
+  }, [liveVersion, features.chronicRecallEngine]);
 
   async function sendWhatsApp(visitId: string, kind: 'result' | 'invoice') {
     const endpoint =
@@ -86,7 +86,8 @@ export default function NotificationsPage() {
           </div>
         )}
 
-        {/* Innovative Chronic Patient Recall & Follow-Up Engine */}
+        {/* Innovative Chronic Patient Recall & Follow-Up Engine (Feature-Flag Controlled) */}
+        {features.chronicRecallEngine ? (
         <div className="bg-surface border border-line rounded-xl p-4 shadow-sm space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -154,6 +155,12 @@ export default function NotificationsPage() {
             )}
           </div>
         </div>
+        ) : (
+        <div className="bg-surface border border-line rounded-xl p-4 shadow-sm flex flex-wrap justify-between items-center gap-2 text-xs">
+          <span className="text-muted">محرك استعادة ومتابعة المرضى المزمنين (Patient Recall) غير مُفعّل حالياً من لوحة التحكم.</span>
+          <Link href="/features" className="text-brand font-bold underline">تفعيل من إدارة الميزات ←</Link>
+        </div>
+        )}
 
         {/* Direct Visit Dispatch & History Logs */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">

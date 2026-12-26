@@ -11,11 +11,31 @@ export interface RealtimeBanner {
   timestamp: string;
 }
 
+export interface LabFeatureFlags {
+  chronicRecallEngine: boolean;
+  customSignatureStampUpload: boolean;
+  doctorPortal: boolean;
+  familyWallet: boolean;
+  analyzerInterface: boolean;
+  whatsappCloudAndPayments: boolean;
+}
+
+const DEFAULT_FLAGS: LabFeatureFlags = {
+  chronicRecallEngine: true,
+  customSignatureStampUpload: true,
+  doctorPortal: false,
+  familyWallet: false,
+  analyzerInterface: false,
+  whatsappCloudAndPayments: false,
+};
+
 interface LimsContextValue {
   session: any;
   loadingSession: boolean;
   darkMode: boolean;
   setDarkMode: React.Dispatch<React.SetStateAction<boolean>>;
+  features: LabFeatureFlags;
+  refreshFeatures: () => Promise<void>;
   liveVersion: number;
   lastEvent: RealtimeBanner | null;
   login: (username: string, password: string) => Promise<void>;
@@ -28,8 +48,18 @@ export function LimsProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<any>(null);
   const [loadingSession, setLoadingSession] = useState(true);
   const [darkMode, setDarkMode] = useState(false);
+  const [features, setFeatures] = useState<LabFeatureFlags>(DEFAULT_FLAGS);
   const [liveVersion, setLiveVersion] = useState(0);
   const [lastEvent, setLastEvent] = useState<RealtimeBanner | null>(null);
+
+  async function refreshFeatures() {
+    try {
+      const res = await apiRequest('/api/v1/tenants/features');
+      if (res?.flags) setFeatures({ ...DEFAULT_FLAGS, ...res.flags });
+    } catch {
+      // Keep defaults when unauthenticated
+    }
+  }
 
   useEffect(() => {
     const saved = typeof window !== 'undefined' ? localStorage.getItem('lims_session') : null;
@@ -47,7 +77,12 @@ export function LimsProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
 
-  // Real-Time SSE subscription: ANY command executed from Mobile Admin App or another page refreshes UI live!
+  useEffect(() => {
+    if (!session) return;
+    refreshFeatures();
+  }, [session, liveVersion]);
+
+  // Real-Time SSE subscription: ANY command executed from Mobile Admin App or another page refreshes UI & Feature Flags live!
   useEffect(() => {
     if (!session?.tenant?.id) return;
     const url = `${API_BASE_URL}/api/v1/realtime/events?tenantId=${encodeURIComponent(session.tenant.id)}`;
@@ -82,7 +117,9 @@ export function LimsProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <LimsContext.Provider value={{ session, loadingSession, darkMode, setDarkMode, liveVersion, lastEvent, login, logout }}>
+    <LimsContext.Provider
+      value={{ session, loadingSession, darkMode, setDarkMode, features, refreshFeatures, liveVersion, lastEvent, login, logout }}
+    >
       {children}
     </LimsContext.Provider>
   );

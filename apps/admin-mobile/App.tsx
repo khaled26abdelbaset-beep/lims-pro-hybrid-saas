@@ -33,6 +33,7 @@ export default function App() {
   const [archiveQ, setArchiveQ] = useState('');
   const [archiveItems, setArchiveItems] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
+  const [featureCatalog, setFeatureCatalog] = useState<any[]>([]);
   const [toast, setToast] = useState('');
 
   const palette = darkMode ? ISO_DESIGN_TOKENS.dark : ISO_DESIGN_TOKENS.light;
@@ -86,7 +87,9 @@ export default function App() {
       const res = await api(`/api/v1/archive/search?q=${encodeURIComponent(archiveQ)}`);
       setArchiveItems(res.items ?? []);
     } else if (tab === 'staff') {
-      setUsers(await api('/api/v1/auth/users'));
+      const [uList, featRes] = await Promise.all([api('/api/v1/auth/users'), api('/api/v1/tenants/features')]);
+      setUsers(uList);
+      setFeatureCatalog(featRes?.catalog ?? []);
     }
   }
 
@@ -396,25 +399,60 @@ export default function App() {
         )}
 
         {tab === 'staff' && (
-          <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, gap: 10 }]}>
-            <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>إدارة الموظفين (إيقاف طوارئ فوري)</Text>
-            {users.map((u) => (
-              <View key={u.id} style={[styles.listRow, { borderBottomWidth: 1, borderBottomColor: palette.border, paddingVertical: 8 }]}>
-                <View>
-                  <Text style={{ color: palette.textPrimary, fontWeight: '700' }}>{u.fullNameAr}</Text>
-                  <Text style={{ color: palette.textSecondary, fontSize: 11 }}>{u.roleCode}</Text>
+          <>
+            <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, gap: 10 }]}>
+              <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>إدارة الميزات الإضافية (مُفعّل / غير مُفعّل)</Text>
+              {featureCatalog.map((f) => (
+                <View key={f.key} style={[styles.listRow, { borderBottomWidth: 1, borderBottomColor: palette.border, paddingVertical: 8 }]}>
+                  <View style={{ flex: 1, paddingRight: 8 }}>
+                    <Text style={{ color: palette.textPrimary, fontWeight: '700', fontSize: 12 }}>{f.titleAr}</Text>
+                    <Text style={{ color: palette.textSecondary, fontSize: 10 }}>{f.enabled ? '● مُفعّل على السيستم' : '○ غير مُفعّل'}</Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={async () => {
+                      await api('/api/v1/tenants/features', 'PATCH', {
+                        flags: { [f.key]: !f.enabled },
+                        channel: 'MOBILE_ADMIN_APP',
+                      });
+                      setToast(`✓ تم ${!f.enabled ? 'تفعيل' : 'تعطيل'} ${f.titleAr} وبث التحديث فوراً للويب!`);
+                      refreshCurrentTab();
+                    }}
+                    style={[
+                      styles.badgeBtn,
+                      {
+                        backgroundColor: f.enabled ? '#ECFDF5' : palette.surfaceElevated,
+                        borderColor: f.enabled ? '#059669' : palette.border,
+                      },
+                    ]}
+                  >
+                    <Text style={{ color: f.enabled ? '#059669' : palette.textSecondary, fontSize: 11, fontWeight: '700' }}>
+                      {f.enabled ? 'مُفعّل ✓' : 'غير مُفعّل'}
+                    </Text>
+                  </TouchableOpacity>
                 </View>
-                <TouchableOpacity
-                  onPress={() => toggleStaff(u.id, !u.isActive)}
-                  style={[styles.badgeBtn, { backgroundColor: u.isActive ? '#FEF2F2' : '#ECFDF5', borderColor: u.isActive ? '#DC2626' : '#059669' }]}
-                >
-                  <Text style={{ color: u.isActive ? '#DC2626' : '#059669', fontSize: 11, fontWeight: '700' }}>
-                    {u.isActive ? 'إيقاف طوارئ' : 'تفعيل'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            ))}
-          </View>
+              ))}
+            </View>
+
+            <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, gap: 10 }]}>
+              <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>إدارة الموظفين (إيقاف طوارئ فوري)</Text>
+              {users.map((u) => (
+                <View key={u.id} style={[styles.listRow, { borderBottomWidth: 1, borderBottomColor: palette.border, paddingVertical: 8 }]}>
+                  <View>
+                    <Text style={{ color: palette.textPrimary, fontWeight: '700' }}>{u.fullNameAr}</Text>
+                    <Text style={{ color: palette.textSecondary, fontSize: 11 }}>{u.roleCode}</Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => toggleStaff(u.id, !u.isActive)}
+                    style={[styles.badgeBtn, { backgroundColor: u.isActive ? '#FEF2F2' : '#ECFDF5', borderColor: u.isActive ? '#DC2626' : '#059669' }]}
+                  >
+                    <Text style={{ color: u.isActive ? '#DC2626' : '#059669', fontSize: 11, fontWeight: '700' }}>
+                      {u.isActive ? 'إيقاف طوارئ' : 'تفعيل'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          </>
         )}
       </ScrollView>
 
@@ -425,7 +463,7 @@ export default function App() {
             ['pricing', 'الأسعار'],
             ['ops', 'العمليات'],
             ['archive', 'الأرشيف'],
-            ['staff', 'الموظفون'],
+            ['staff', 'الميزات/الإدارة'],
           ] as Array<[MobileTab, string]>
         ).map(([k, label]) => (
           <TouchableOpacity key={k} onPress={() => setTab(k)} style={styles.tabItem}>
