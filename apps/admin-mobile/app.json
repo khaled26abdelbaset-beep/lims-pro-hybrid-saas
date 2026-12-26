@@ -1,0 +1,16 @@
+{
+  "expo": {
+    "name": "LIMS Pro Admin",
+    "slug": "lims-pro-admin",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.limspro.admin"
+    },
+    "android": {
+      "package": "com.limspro.admin"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "lims-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Enterprise Hybrid SaaS Laboratory Information Management System (LIMS)",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --if-present dev",
+    "build": "pnpm -r --if-present build",
+    "test": "pnpm -r --if-present test",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "db:generate": "pnpm --filter @lims/db db:generate",
+    "db:push": "pnpm --filter @lims/db db:push",
+    "db:seed": "pnpm --filter @lims/db db:seed",
+    "docker:up": "docker compose -f docker-compose.dev.yml up -d",
+    "docker:down": "docker compose -f docker-compose.dev.yml down"
+  },
+  "devDependencies": {
+    "turbo": "^2.3.3",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8",
+    "@types/node": "^22.10.2"
+  }
+}

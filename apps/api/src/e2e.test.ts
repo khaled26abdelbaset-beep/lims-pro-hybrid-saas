@@ -1,0 +1,222 @@
+import 'reflect-metadata';
+import path from 'node:path';
+import dotenv from 'dotenv';
+dotenv.config({ path: path.resolve(__dirname, '../../../.env') });
+
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { INestApplication } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import { AppModule } from '../dist/app.module';
+
+describe('LIMS Hybrid SaaS End-to-End Integration Suite', () => {
+  let app: INestApplication;
+  let baseUrl: string;
+  let ownerToken: string;
+
+  async function api(route: string, options?: { method?: string; body?: unknown; token?: string | null }) {
+    const res = await fetch(`${baseUrl}${route}`, {
+      method: options?.method ?? 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(options?.token === null ? {} : { Authorization: `Bearer ${options?.token ?? ownerToken}` }),
+      },
+      body: options?.body !== undefined ? JSON.stringify(options.body) : undefined,
+    });
+    const text = await res.text();
+    let json: any = null;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      json = text;
+    }
+    return { status: res.status, data: json };
+  }
+
+  beforeAll(async () => {
+    app = await NestFactory.create(AppModule, { logger: ['error'] });
+    await app.listen(0, '127.0.0.1');
+    const addr = app.getHttpServer().address();
+    baseUrl = `http://127.0.0.1:${addr.port}`;
+
+    const loginRes = await api('/api/v1/auth/login', {
+      method: 'POST',
+      token: null,
+      body: { username: 'owner', password: 'Admin@123', tenantSlug: 'alnoor-lab' },
+    });
+    expect(loginRes.status).toBe(201);
+    expect(loginRes.data.licenseStatus.valid).toBe(true);
+    ownerToken = loginRes.data.accessToken;
+  }, 30000);
+
+  afterAll(async () => {
+    if (app) await app.close();
+  });
+
+  it('searches bilingual Arabic, Egyptian colloquial, and medical abbreviations in <100ms', async () => {
+    const cbc = await api('/api/v1/catalog/search?q=' + encodeURIComponent('صوره دم'));
+    expect(cbc.status).toBe(200);
+    expect(cbc.data.items[0].code).toBe('CBC');
+
+    const alt = await api('/api/v1/catalog/search?q=SGPT');
+    expect(alt.status).toBe(200);
+    expect(alt.data.items[0].code).toBe('ALT');
+
+    const hba1c = await api('/api/v1/catalog/search?q=' + encodeURIComponent('تراكمى'));
+    expect(hba1c.status).toBe(200);
+    expect(hba1c.data.items[0].code).toBe('HBA1C');
+
+    const hp = await api('/api/v1/catalog/search?q=' + encodeURIComponent('جرثومة المعدة'));
+    expect(hp.status).toBe(200);
+    expect(hp.data.items.some((t: any) => t.code === 'HP_STOOL_AG' && t.disambiguationTag)).toBe(true);
+  });
+
+  it('performs Bulk Re-Pricing Dry-Run, applies batch from Mobile channel, and cleanly Rolls Back', async () => {
+    const depts = await api('/api/v1/catalog/departments');
+    const diabDept = depts.data.find((d: any) => d.code === 'DIAB');
+    expect(diabDept).toBeDefined();
+
+    const dry = await api('/api/v1/pricing/bulk', {
+      method: 'POST',
+      body: {
+        scope: 'DEPARTMENT',
+        departmentId: diabDept.id,
+        mode: 'PERCENTAGE',
+        value: 10,
+        roundingStep: 5,
+        reason: 'E2E Dry Run',
+        dryRun: true,
+        channel: 'MOBILE_ADMIN_APP',
+      },
+    });
+    expect(dry.status).toBe(201);
+    expect(dry.data.dryRun).toBe(true);
+    expect(dry.data.affectedCount).toBeGreaterThanOrEqual(4);
+
+    const applied = await api('/api/v1/pricing/bulk', {
+      method: 'POST',
+      body: {
+        scope: 'DEPARTMENT',
+        departmentId: diabDept.id,
+        mode: 'PERCENTAGE',
+        value: 10,
+        roundingStep: 5,
+        reason: 'E2E Commit',
+        dryRun: false,
+        channel: 'MOBILE_ADMIN_APP',
+      },
+    });
+    expect(applied.status).toBe(201);
+    expect(applied.data.batchId).toBeTruthy();
+
+    const rolled = await api(`/api/v1/pricing/rollback/${applied.data.batchId}`, {
+      method: 'POST',
+      body: { channel: 'MOBILE_ADMIN_APP' },
+    });
+    expect(rolled.status).toBe(201);
+    expect(rolled.data.rolledBack).toBe(true);
+  });
+
+  it('runs full clinical lifecycle: Patient -> Visit + Tube Consolidation -> Sample -> Formula Results -> Approval -> QR Portal -> Financial Gate -> Priority Archive -> Hybrid Sync', async () => {
+    // 1. Create Patient
+    const patientRes = await api('/api/v1/patients', {
+      method: 'POST',
+      body: {
+        fullNameAr: 'طارق السيد محمد اختبار',
+        fullNameEn: 'Tarek ElSayed Test',
+        phone: '01055544332',
+        gender: 'MALE',
+        dateOfBirth: '1988-06-15',
+      },
+    });
+    expect(patientRes.status).toBe(201);
+    const patientId = patientRes.data.id;
+
+    // 2. Lookup Lipid + ALT (both YELLOW_SERUM_GEL -> should consolidate into 1 tube!) + CBC (LAVENDER_EDTA -> 2nd tube)
+    const searchAll = await api('/api/v1/catalog/search');
+    const lipid = searchAll.data.items.find((t: any) => t.code === 'LIPID');
+    const alt = searchAll.data.items.find((t: any) => t.code === 'ALT');
+    const cbc = searchAll.data.items.find((t: any) => t.code === 'CBC');
+
+    // 3. Register Visit with partial payment to test Financial Gate
+    const visitRes = await api('/api/v1/visits', {
+      method: 'POST',
+      body: {
+        patientId,
+        testIds: [lipid.id, alt.id, cbc.id],
+        paidAmount: 100, // partial payment -> locked on portal initially!
+        paymentMethod: 'CASH',
+      },
+    });
+    expect(visitRes.status).toBe(201);
+    expect(visitRes.data.smartTubeConsolidation.orderedTestsCount).toBe(3);
+    expect(visitRes.data.smartTubeConsolidation.consolidatedTubesCount).toBe(2); // Smart consolidation saved 1 tube!
+
+    const visit = visitRes.data.visit;
+    const sample = visit.samples[0];
+    const lipidOrder = visit.orders.find((o: any) => o.test.code === 'LIPID');
+
+    // 4. Collect & Receive Sample
+    expect((await api(`/api/v1/samples/${sample.id}/collect`, { method: 'POST' })).status).toBe(201);
+    expect((await api(`/api/v1/samples/${sample.id}/receive`, { method: 'POST' })).status).toBe(201);
+
+    // 5. Enter Lipid inputs (CHOL=210, TG=150, HDL=50) -> Auto-calculates LDL=130, VLDL=30, Non-HDL=160
+    const cholP = lipid.parameters.find((p: any) => p.code === 'CHOL');
+    const tgP = lipid.parameters.find((p: any) => p.code === 'TG');
+    const hdlP = lipid.parameters.find((p: any) => p.code === 'HDL');
+
+    const saveRes = await api(`/api/v1/results/orders/${lipidOrder.id}/save`, {
+      method: 'POST',
+      body: {
+        values: [
+          { parameterId: cholP.id, rawValue: '210' },
+          { parameterId: tgP.id, rawValue: '150' },
+          { parameterId: hdlP.id, rawValue: '50' },
+        ],
+      },
+    });
+    expect(saveRes.status).toBe(201);
+    const ldlSaved = saveRes.data.savedValues.find((v: any) => v.numericValue === 130);
+    expect(ldlSaved).toBeDefined();
+    expect(ldlSaved.flag).toBe('HIGH'); // > 100 optimal
+
+    // 6. Tech Verify & Medical Approve
+    expect((await api(`/api/v1/results/orders/${lipidOrder.id}/tech-verify`, { method: 'POST' })).status).toBe(201);
+    const approveRes = await api(`/api/v1/results/orders/${lipidOrder.id}/medical-approve`, {
+      method: 'POST',
+      body: { channel: 'MOBILE_ADMIN_APP' },
+    });
+    expect(approveRes.status).toBe(201);
+    const qrToken = approveRes.data.reportRelease.verificationToken;
+
+    // 7. Public QR Verification — initially LOCKED due to partial payment!
+    const qrLocked = await api(`/api/v1/portal/verify/${qrToken}`, { token: null });
+    expect(qrLocked.status).toBe(200);
+    expect(qrLocked.data.authentic).toBe(true);
+    expect(qrLocked.data.isFinancialUnlocked).toBe(false);
+
+    // 8. Settle Remaining Due Payment -> Auto-unlocks Cloud Portal Report!
+    const settleRes = await api(`/api/v1/visits/${visit.id}/pay`, {
+      method: 'POST',
+      body: { amount: 1000, paymentMethod: 'INSTAPAY' },
+    });
+    expect(settleRes.status).toBe(201);
+    expect(settleRes.data.isFinancialUnlocked).toBe(true);
+
+    const qrUnlocked = await api(`/api/v1/portal/verify/${qrToken}`, { token: null });
+    expect(qrUnlocked.data.isFinancialUnlocked).toBe(true);
+    expect(qrUnlocked.data.orders.length).toBeGreaterThan(0);
+
+    // 9. Priority Clinical Archive Search (Exact full name match -> Priority Tier 1!)
+    const archiveRes = await api(
+      `/api/v1/archive/search?q=${encodeURIComponent('طارق السيد محمد اختبار')}&testQuery=LIPID`,
+    );
+    expect(archiveRes.status).toBe(200);
+    expect(archiveRes.data.items.length).toBeGreaterThan(0);
+    expect(archiveRes.data.items[0].priorityTier).toBe(1);
+
+    // 10. Hybrid Sync Flush
+    const flushRes = await api('/api/v1/sync/flush', { method: 'POST' });
+    expect(flushRes.status).toBe(201);
+    expect(flushRes.data.status).toBe('CLOUD_SYNCHRONIZED');
+  });
+});

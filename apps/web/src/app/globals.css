@@ -1,0 +1,42 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ISO 9241 / ISO 15189 / WCAG 2.1 Eye-Comfort Clinical Palette */
+:root {
+  --lims-canvas: #F4F7FA;
+  --lims-surface: #FFFFFF;
+  --lims-elevated: #F8FAFC;
+  --lims-border: #E2E8F0;
+  --lims-text-primary: #0F172A;
+  --lims-text-secondary: #475569;
+  --lims-primary: #0F766E;
+  --lims-primary-hover: #0D9488;
+  --lims-primary-soft: #CCFBF1;
+  --lims-accent: #0369A1;
+  --lims-accent-soft: #E0F2FE;
+}
+
+.dark {
+  --lims-canvas: #0B1220;
+  --lims-surface: #131E32;
+  --lims-elevated: #1B2A44;
+  --lims-border: #23324D;
+  --lims-text-primary: #E8EEF6;
+  --lims-text-secondary: #94A3B8;
+  --lims-primary: #14B8A6;
+  --lims-primary-hover: #2DD4BF;
+  --lims-primary-soft: #134E4A;
+  --lims-accent: #38BDF8;
+  --lims-accent-soft: #0C4A6E;
+}
+
+body {
+  background-color: var(--lims-canvas);
+  color: var(--lims-text-primary);
+  font-feature-settings: "tnum" 1;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

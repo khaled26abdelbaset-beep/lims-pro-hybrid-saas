@@ -1,0 +1,41 @@
+import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { PrismaService } from './common/prisma.service';
+import { JwtRbacGuard } from './common/auth.guard';
+import { AuthController } from './modules/auth/auth.controller';
+import { TenantsController } from './modules/tenants/tenants.controller';
+import { CatalogController } from './modules/catalog/catalog.controller';
+import { PricingController } from './modules/pricing/pricing.controller';
+import { PatientsController } from './modules/patients/patients.controller';
+import { VisitsController } from './modules/visits/visits.controller';
+import { SamplesController } from './modules/samples/samples.controller';
+import { ResultsController } from './modules/results/results.controller';
+import { ReportingController } from './modules/reporting/reporting.controller';
+import { ArchiveController } from './modules/archive/archive.controller';
+import { BillingController } from './modules/billing/billing.controller';
+import { SyncAuditController } from './modules/sync/sync.controller';
+
+@Module({
+  controllers: [
+    AuthController,
+    TenantsController,
+    CatalogController,
+    PricingController,
+    PatientsController,
+    VisitsController,
+    SamplesController,
+    ResultsController,
+    ReportingController,
+    ArchiveController,
+    BillingController,
+    SyncAuditController,
+  ],
+  providers: [
+    PrismaService,
+    {
+      provide: APP_GUARD,
+      useClass: JwtRbacGuard,
+    },
+  ],
+})
+export class AppModule {}
