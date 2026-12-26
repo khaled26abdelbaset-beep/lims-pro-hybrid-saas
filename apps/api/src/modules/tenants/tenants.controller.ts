@@ -1,14 +1,26 @@
-import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Param, Patch, Post } from '@nestjs/common';
 import bcrypt from 'bcryptjs';
 import { generateUuidV7 } from '@lims/clinical-engine';
 import { seedTenantMasterCatalog } from '@lims/db';
 import { generateLicenseKeyPair, signLicenseToken, verifyLicenseToken } from '@lims/license-crypto';
 import { PrismaService } from '../../common/prisma.service';
+import { RealtimeService } from '../../common/realtime.service';
 import { AuthUser, CurrentUser, Roles } from '../../common/auth.guard';
 
 @Controller('api/v1/tenants')
 export class TenantsController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(RealtimeService) private readonly realtime: RealtimeService,
+  ) {}
+
+  @Get('current')
+  async getCurrentTenant(@CurrentUser() user: AuthUser) {
+    return this.prisma.tenant.findUnique({
+      where: { id: user.tenantId },
+      include: { branches: true },
+    });
+  }
 
   @Roles('SUPER_ADMIN', 'LAB_OWNER')
   @Get()
@@ -177,6 +189,15 @@ export class TenantsController {
       entityType: 'TENANT',
       entityId: user.tenantId,
       afterData: updated.brandingConfig,
+    });
+
+    this.realtime.emit({
+      tenantId: user.tenantId,
+      type: 'BRANDING_UPDATED',
+      channel: (body.channel as 'WEB' | 'MOBILE_ADMIN') ?? 'WEB',
+      summaryAr: `تم تحديث تصميم التقرير والفاتورة وهوية المعمل بواسطة ${user.fullNameAr}`,
+      entityType: 'TENANT',
+      entityId: user.tenantId,
     });
 
     return updated;

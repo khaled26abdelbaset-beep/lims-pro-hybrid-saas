@@ -254,4 +254,82 @@ describe('LIMS Hybrid SaaS End-to-End Integration Suite', () => {
     const recentEvents = await api('/api/v1/realtime/recent', { token: null });
     expect(recentEvents.status).toBe(200);
   });
+
+  it('verifies 349+ Market Catalog (including Outsource), Report & Invoice Designer, Visual Range Gauge HTML, Official Invoice HTML, WhatsApp Delivery & Chronic Patient Recall Engine', async () => {
+    // 1. Verify full market catalog has 340+ tests including specialized outsource tests
+    const fullCatalog = await api('/api/v1/catalog/search');
+    expect(fullCatalog.status).toBe(200);
+    expect(fullCatalog.data.total).toBeGreaterThanOrEqual(340);
+
+    const nipt = await api('/api/v1/catalog/search?q=NIPT');
+    expect(nipt.status).toBe(200);
+    expect(nipt.data.items[0].code).toBe('NIPT');
+    expect(nipt.data.items[0].isOutsourced).toBe(true);
+
+    const karyotype = await api('/api/v1/catalog/search?q=' + encodeURIComponent('كروموسومات'));
+    expect(karyotype.status).toBe(200);
+    expect(karyotype.data.items.some((t: any) => t.code === 'KARYOTYPE')).toBe(true);
+
+    // 2. Verify Lab Owner Credentials & Branding Designer update + live retrieval
+    const brandPatch = await api('/api/v1/tenants/branding', {
+      method: 'PATCH',
+      body: {
+        brandingConfig: {
+          labOwnerNameAr: 'أ.د. خالد عبدالباسط',
+          labOwnerQualificationsAr: 'دكتوراه الباثولوجيا الإكلينيكية — كلية الطب جامعة القاهرة | FRCPath',
+          labOwnerLicenseNo: 'ترخيص وزارة الصحة 48291',
+          showRangeGauge: true,
+          showPreviousResult: true,
+          showAutoComments: true,
+          showStamp: true,
+        },
+      },
+    });
+    expect(brandPatch.status).toBe(200);
+
+    const currentTenant = await api('/api/v1/tenants/current');
+    expect(currentTenant.status).toBe(200);
+    expect(currentTenant.data.brandingConfig.labOwnerNameAr).toContain('خالد عبدالباسط');
+
+    // 3. Pick a real visit and verify Printable Clinical Report HTML & Printable Patient Invoice HTML
+    const visits = await api('/api/v1/visits');
+    expect(visits.status).toBe(200);
+    const sampleVisitId = visits.data[0].id;
+
+    const reportHtml = await api(`/api/v1/reports/visit/${sampleVisitId}/html`, { token: null });
+    expect(reportHtml.status).toBe(200);
+    expect(typeof reportHtml.data).toBe('string');
+    expect(reportHtml.data).toContain('خالد عبدالباسط');
+    expect(reportHtml.data).toContain('FRCPath');
+    expect(reportHtml.data).toContain('Visual Scale');
+    expect(reportHtml.data).toContain('ISO 15189');
+
+    const invoiceHtml = await api(`/api/v1/reports/visit/${sampleVisitId}/invoice-html`, { token: null });
+    expect(invoiceHtml.status).toBe(200);
+    expect(typeof invoiceHtml.data).toBe('string');
+    expect(invoiceHtml.data).toContain('PATIENT INVOICE / RECEIPT');
+    expect(invoiceHtml.data).toContain('استلام نتيجتك أونلاين وعبر واتساب');
+
+    // 4. Verify WhatsApp Invoice & Report delivery endpoints generate valid Egyptian/MENA wa.me deep links
+    const waInvoice = await api(`/api/v1/notifications/send-invoice/${sampleVisitId}`, {
+      method: 'POST',
+      body: { channel: 'WHATSAPP' },
+    });
+    expect(waInvoice.status).toBe(201);
+    expect(waInvoice.data.whatsappDeepLink).toMatch(/^https:\/\/wa\.me\/20\d+\?text=/);
+
+    const waResult = await api(`/api/v1/notifications/send-result/${sampleVisitId}`, {
+      method: 'POST',
+      body: { channel: 'WHATSAPP' },
+    });
+    expect(waResult.status).toBe(201);
+    expect(waResult.data.whatsappDeepLink).toMatch(/^https:\/\/wa\.me\/20\d+\?text=/);
+
+    // 5. Verify Innovative Chronic Patient Recall & Follow-Up Engine
+    const recalls = await api('/api/v1/analytics/recalls');
+    expect(recalls.status).toBe(200);
+    expect(Array.isArray(recalls.data)).toBe(true);
+    expect(recalls.data.length).toBeGreaterThan(0);
+    expect(recalls.data[0].whatsappRecallLink).toMatch(/^https:\/\/wa\.me\/20\d+\?text=/);
+  });
 });

@@ -256,10 +256,13 @@ export function ReceptionModule({ onRefreshDashboard }: { onRefreshDashboard: ()
               <div className="grid grid-cols-2 gap-2">
                 <input
                   required
-                  placeholder="رقم الهاتف *"
+                  type="tel"
+                  pattern="[0-9+\-\s]{10,16}"
+                  title="أدخل رقم موبايل صحيح (مثل 01012345678) لإرسال الفاتورة والنتائج عبر واتساب"
+                  placeholder="رقم الموبايل / واتساب * (إلزامي)"
                   value={newPatient.phone}
                   onChange={(e) => setNewPatient({ ...newPatient, phone: e.target.value })}
-                  className="px-3 py-2 text-sm rounded-lg bg-surface border border-line"
+                  className="px-3 py-2 text-sm rounded-lg bg-surface border border-brand/50 font-mono"
                 />
                 <input
                   type="date"
@@ -450,25 +453,50 @@ export function ReceptionModule({ onRefreshDashboard }: { onRefreshDashboard: ()
           </div>
 
           {receipt && (
-            <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs space-y-1">
-              <div className="font-bold text-emerald-700 dark:text-emerald-300">
-                ✓ تم تسجيل الزيارة بنجاح: {receipt.visit.visitNumber}
+            <div className="p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs space-y-2">
+              <div className="font-bold text-emerald-700 dark:text-emerald-300 text-sm">
+                ✓ تم تسجيل الفاتورة والزيارة بنجاح: {receipt.visit.visitNumber}
               </div>
-              <div>كود دخول بوابة المريض: <strong className="font-mono">{receipt.visit.portalAccessCode}</strong></div>
-              <div>عدد الأنابيب المطبوعة: <strong>{receipt.smartTubeConsolidation.consolidatedTubesCount}</strong> (وفّرنا {receipt.smartTubeConsolidation.tubesSaved} أنبوبة)</div>
+              <div className="flex flex-wrap gap-x-4 gap-y-1">
+                <span>كود بوابة المريض: <strong className="font-mono">{receipt.visit.portalAccessCode}</strong></span>
+                <span>الأنابيب المطبوعة: <strong>{receipt.smartTubeConsolidation.consolidatedTubesCount}</strong> (وفّرنا {receipt.smartTubeConsolidation.tubesSaved})</span>
+              </div>
               {receipt.requiresManagerApproval && (
                 <div className="text-amber-700 dark:text-amber-300 font-semibold">
                   ⚡ تم إرسال طلب موافقة الخصم الاستثنائي فوراً لتطبيق موبايل مدير المعمل!
                 </div>
               )}
-              <a
-                href={`${API_BASE_URL}/api/v1/reports/visit/${receipt.visit.id}/html`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-block mt-1 text-brand font-bold underline"
-              >
-                فتح معاينة التقرير / الإيصال ↗
-              </a>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <a
+                  href={`${API_BASE_URL}/api/v1/reports/visit/${receipt.visit.id}/invoice-html`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-3 py-1.5 rounded-lg bg-brand text-white font-bold flex items-center gap-1"
+                >
+                  <SvgIcon name="printer" size={13} /> طباعة الفاتورة الرسمية
+                </a>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await apiRequest(`/api/v1/notifications/send-invoice/${receipt.visit.id}`, {
+                      method: 'POST',
+                      body: { channel: 'WHATSAPP' },
+                    });
+                    if (res?.whatsappDeepLink) window.open(res.whatsappDeepLink, '_blank', 'noopener,noreferrer');
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold flex items-center gap-1"
+                >
+                  إرسال الفاتورة واتساب ↗
+                </button>
+                <a
+                  href={`${API_BASE_URL}/api/v1/reports/visit/${receipt.visit.id}/html`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="px-3 py-1.5 rounded-lg bg-surface border border-line font-semibold"
+                >
+                  معاينة التقرير الطبي
+                </a>
+              </div>
             </div>
           )}
         </div>

@@ -1,13 +1,16 @@
 import { PrismaClient } from '@prisma/client';
 import { compactSearchKey, generateUuidV7, normalizeBilingualText } from '@lims/clinical-engine';
 import { MASTER_DEPARTMENTS, MASTER_PACKAGES, MASTER_TESTS } from './master-catalog-data';
+import { EXTENDED_MARKET_TESTS } from './market-catalog-extended';
 
 export { PrismaClient } from '@prisma/client';
 export * from '@prisma/client';
 export * from './master-catalog-data';
+export * from './market-catalog-extended';
 
 /**
- * Reusable Master Catalog Seeder — provisions all 16 departments, tests, sub-parameters,
+ * Reusable Master Catalog Seeder — provisions all 16 departments, 250+ real market tests
+ * (both in-house routine and specialized outsource send-out tests), sub-parameters,
  * dynamic reference ranges, bilingual aliases/abbreviations, and standard packages into any SaaS Tenant.
  */
 export async function seedTenantMasterCatalog(prisma: PrismaClient, tenantId: string) {
@@ -36,8 +39,12 @@ export async function seedTenantMasterCatalog(prisma: PrismaClient, tenantId: st
   }
 
   const testMap = new Map<string, string>();
+  const allMasterTests: Array<(typeof MASTER_TESTS)[number] & { isOutsourced?: boolean; outsourceCost?: number }> = [
+    ...MASTER_TESTS,
+    ...EXTENDED_MARKET_TESTS,
+  ];
 
-  for (const t of MASTER_TESTS) {
+  for (const t of allMasterTests) {
     const departmentId = deptMap.get(t.departmentCode);
     if (!departmentId) continue;
 
@@ -66,6 +73,8 @@ export async function seedTenantMasterCatalog(prisma: PrismaClient, tenantId: st
         disambiguationTag: t.disambiguationTag,
         tatMinutes: t.tatMinutes,
         basePrice: t.basePrice,
+        isOutsourced: t.isOutsourced ?? false,
+        outsourceCost: t.outsourceCost ?? null,
         prepInstructionsAr: t.prepInstructionsAr,
         prepInstructionsEn: t.prepInstructionsEn,
         parameters: {

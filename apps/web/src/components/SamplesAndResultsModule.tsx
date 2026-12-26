@@ -175,14 +175,38 @@ export function SamplesAndResultsModule({ mode }: { mode: 'samples' | 'results' 
                   المريض: {selectedOrder.visit.patient.fullNameAr} • زيارة: {selectedOrder.visit.visitNumber} • نوع: {selectedOrder.test.testType}
                 </p>
               </div>
-              <a
-                href={`${API_BASE_URL}/api/v1/reports/visit/${selectedOrder.visitId}/html`}
-                target="_blank"
-                rel="noreferrer"
-                className="text-xs px-3 py-1.5 rounded-lg border border-line bg-elevated font-semibold flex items-center gap-1"
-              >
-                <SvgIcon name="printer" size={14} /> معاينة التقرير بـ QR
-              </a>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <a
+                  href={`${API_BASE_URL}/api/v1/reports/visit/${selectedOrder.visitId}/html`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-xs px-2.5 py-1.5 rounded-lg border border-line bg-elevated font-semibold flex items-center gap-1"
+                >
+                  <SvgIcon name="printer" size={14} /> معاينة التقرير
+                </a>
+                <a
+                  href={`${API_BASE_URL}/api/v1/reports/visit/${selectedOrder.visitId}/invoice-html`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-xs px-2.5 py-1.5 rounded-lg border border-line bg-elevated font-semibold"
+                >
+                  الفاتورة
+                </a>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await apiRequest(`/api/v1/notifications/send-result/${selectedOrder.visitId}`, {
+                      method: 'POST',
+                      body: { channel: 'WHATSAPP' },
+                    });
+                    setFeedback('✓ تم تجهيز رسالة التقرير الطبي عبر واتساب وتسجيلها بسجل التسليم!');
+                    if (res?.whatsappDeepLink) window.open(res.whatsappDeepLink, '_blank', 'noopener,noreferrer');
+                  }}
+                  className="text-xs px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                >
+                  إرسال واتساب ↗
+                </button>
+              </div>
             </div>
 
             {feedback && (

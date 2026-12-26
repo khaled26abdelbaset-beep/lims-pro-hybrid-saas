@@ -206,7 +206,7 @@ export function ArchiveModule() {
                         ))}
                       </div>
                     ))}
-                    <div className="flex justify-end gap-2 pt-1">
+                    <div className="flex flex-wrap justify-end gap-1.5 pt-1">
                       <a
                         href={`${API_BASE_URL}/api/v1/reports/visit/${v.id}/html?letterhead=true`}
                         target="_blank"
@@ -214,7 +214,7 @@ export function ArchiveModule() {
                         className="text-xs px-2.5 py-1 rounded bg-brand text-white font-semibold flex items-center gap-1"
                       >
                         <SvgIcon name="printer" size={13} />
-                        إعادة طباعة بالترويسة
+                        تقرير بالترويسة
                       </a>
                       <a
                         href={`${API_BASE_URL}/api/v1/reports/visit/${v.id}/html?letterhead=false`}
@@ -224,6 +224,27 @@ export function ArchiveModule() {
                       >
                         بدون ترويسة
                       </a>
+                      <a
+                        href={`${API_BASE_URL}/api/v1/reports/visit/${v.id}/invoice-html`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-xs px-2.5 py-1 rounded border border-line bg-surface font-semibold"
+                      >
+                        الفاتورة
+                      </a>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const res = await apiRequest(`/api/v1/notifications/send-result/${v.id}`, {
+                            method: 'POST',
+                            body: { channel: 'WHATSAPP' },
+                          });
+                          if (res?.whatsappDeepLink) window.open(res.whatsappDeepLink, '_blank', 'noopener,noreferrer');
+                        }}
+                        className="text-xs px-2.5 py-1 rounded bg-emerald-600 text-white font-bold"
+                      >
+                        إرسال واتساب ↗
+                      </button>
                     </div>
                   </div>
                 ))}

@@ -68,6 +68,36 @@ async function main() {
       keyPair.privateKeyPem,
     );
 
+    const defaultBrandingConfig = {
+      logoDataUrl: '',
+      primaryColor: '#0F766E',
+      accentColor: '#0369A1',
+      phone: '19888 / 0100-555-8899',
+      hotline: '19888',
+      whatsappNumber: '01005558899',
+      addressAr: 'القاهرة — المعادي — شارع 9 بجوار محطة المترو',
+      addressEn: 'Cairo — Maadi — Street 9, Next to Metro Station',
+      labOwnerNameAr: 'أ.د. خالد عبدالباسط',
+      labOwnerNameEn: 'Prof. Dr. Khaled Abdelbaset',
+      labOwnerQualificationsAr: 'دكتوراه الباثولوجيا الإكلينيكية والكيميائية — كلية الطب جامعة القاهرة | زميل الكلية الملكية البريطانية (FRCPath)',
+      labOwnerQualificationsEn: 'MD, PhD Clinical & Chemical Pathology — Cairo University | Fellow of Royal College of Pathologists (FRCPath)',
+      labOwnerLicenseNo: 'ترخيص وزارة الصحة رقم 48291 / نقابة الأطباء 115042',
+      consultantNameAr: 'أ.د. سارة المنشاوي',
+      consultantQualificationsAr: 'استشاري الباثولوجيا الإكلينيكية وأمراض الدم والمناعة',
+      showSignature: true,
+      showStamp: true,
+      showRangeGauge: true,
+      showPreviousResult: true,
+      showAutoComments: true,
+      defaultLetterhead: true,
+      reportFooterAr: 'معتمد وفق معايير الجودة الطبية العالمية ISO 15189 — يمكنك التحقق من أصالة التقرير بمسح رمز QR',
+      invoiceFooterAr: 'شكراً لثقتكم في معمل النور المرجعي — يرجى الاحتفاظ بالإيصال لاستلام النتائج أو الدخول على البوابة الإلكترونية بالكود المرفق.',
+      whatsappInvoiceTemplate:
+        'مرحباً أ/ {{patientName}} 🏥\nشكراً لتشريفك *{{labName}}*\n\n🧾 *بيانات الفاتورة والحجز:*\n• رقم الزيارة: {{visitNumber}}\n• التحاليل المطلوبة: {{testsList}}\n• الإجمالي: {{netTotal}} ج.م | المدفوع: {{paidAmount}} ج.م | المتبقي: {{remainingDue}} ج.م\n• كود متابعة النتيجة أونلاين: *{{portalCode}}*\n{{prepNote}}\nنتمنى لك دوام الصحة والعافية 🌿',
+      whatsappResultTemplate:
+        'مرحباً أ/ {{patientName}} 🌿\nيسعدنا إبلاغك بأن نتائج تحاليلك المعتمدة من *{{labName}}* أصبحت جاهزة الآن ✅\n\n📄 *تفاصيل التقرير الطبي:*\n• رقم الزيارة: {{visitNumber}}\n• الطبيب المعالج: {{doctorName}}\n• كود الدخول لبوابة النتائج: *{{portalCode}}*\n• رمز التحقق الأصلي (QR): {{qrToken}}\n• رابط التقرير المباشر: {{reportUrl}}\n\nمع تمنياتنا لك بدوام الصحة والعافية — {{labOwnerName}}',
+    };
+
     tenant = await prisma.tenant.create({
       data: {
         id: tenantId,
@@ -75,14 +105,7 @@ async function main() {
         nameAr: 'معمل النور المرجعي للتحاليل الطبية',
         nameEn: 'Al-Noor Reference Medical Laboratory',
         subdomain: 'alnoor',
-        brandingConfig: {
-          primaryColor: '#0F766E',
-          accentColor: '#0369A1',
-          phone: '19888 / 0100-555-8899',
-          addressAr: 'القاهرة — المعادي — شارع 9 بجوار محطة المترو',
-          addressEn: 'Cairo — Maadi — Street 9',
-          reportFooterAr: 'معتمد وفق معايير الجودة الطبية ISO 15189 — يمكنك التحقق من صحة التقرير بمسح رمز QR',
-        },
+        brandingConfig: defaultBrandingConfig,
         subscriptions: {
           create: {
             id: generateUuidV7(),
@@ -103,6 +126,39 @@ async function main() {
         },
       },
     });
+  } else {
+    const existingBrand = (tenant.brandingConfig ?? {}) as Record<string, unknown>;
+    if (!existingBrand.labOwnerNameAr) {
+      tenant = await prisma.tenant.update({
+        where: { id: tenant.id },
+        data: {
+          brandingConfig: {
+            ...existingBrand,
+            logoDataUrl: existingBrand.logoDataUrl ?? '',
+            hotline: existingBrand.hotline ?? '19888',
+            whatsappNumber: existingBrand.whatsappNumber ?? '01005558899',
+            labOwnerNameAr: 'أ.د. خالد عبدالباسط',
+            labOwnerNameEn: 'Prof. Dr. Khaled Abdelbaset',
+            labOwnerQualificationsAr: 'دكتوراه الباثولوجيا الإكلينيكية والكيميائية — كلية الطب جامعة القاهرة | زميل الكلية الملكية البريطانية (FRCPath)',
+            labOwnerQualificationsEn: 'MD, PhD Clinical & Chemical Pathology — Cairo University | Fellow of Royal College of Pathologists (FRCPath)',
+            labOwnerLicenseNo: 'ترخيص وزارة الصحة رقم 48291 / نقابة الأطباء 115042',
+            consultantNameAr: 'أ.د. سارة المنشاوي',
+            consultantQualificationsAr: 'استشاري الباثولوجيا الإكلينيكية وأمراض الدم والمناعة',
+            showSignature: true,
+            showStamp: true,
+            showRangeGauge: true,
+            showPreviousResult: true,
+            showAutoComments: true,
+            defaultLetterhead: true,
+            invoiceFooterAr: 'شكراً لثقتكم في معمل النور المرجعي — يرجى الاحتفاظ بالإيصال لاستلام النتائج أو الدخول على البوابة الإلكترونية بالكود المرفق.',
+            whatsappInvoiceTemplate:
+              'مرحباً أ/ {{patientName}} 🏥\nشكراً لتشريفك *{{labName}}*\n\n🧾 *بيانات الفاتورة والحجز:*\n• رقم الزيارة: {{visitNumber}}\n• التحاليل المطلوبة: {{testsList}}\n• الإجمالي: {{netTotal}} ج.م | المدفوع: {{paidAmount}} ج.م | المتبقي: {{remainingDue}} ج.م\n• كود متابعة النتيجة أونلاين: *{{portalCode}}*\n{{prepNote}}\nنتمنى لك دوام الصحة والعافية 🌿',
+            whatsappResultTemplate:
+              'مرحباً أ/ {{patientName}} 🌿\nيسعدنا إبلاغك بأن نتائج تحاليلك المعتمدة من *{{labName}}* أصبحت جاهزة الآن ✅\n\n📄 *تفاصيل التقرير الطبي:*\n• رقم الزيارة: {{visitNumber}}\n• الطبيب المعالج: {{doctorName}}\n• كود الدخول لبوابة النتائج: *{{portalCode}}*\n• رمز التحقق الأصلي (QR): {{qrToken}}\n• رابط التقرير المباشر: {{reportUrl}}\n\nمع تمنياتنا لك بدوام الصحة والعافية — {{labOwnerName}}',
+          },
+        },
+      });
+    }
   }
 
   // 2. Central Branch

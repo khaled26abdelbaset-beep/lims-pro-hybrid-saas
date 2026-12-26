@@ -22,7 +22,7 @@ const NAV_GROUPS = [
     title: 'الأرشيف والدليل والتسعير',
     items: [
       { href: '/archive', label: 'الأرشيف بالأولوية', icon: 'archive' },
-      { href: '/catalog', label: 'قاعدة التحاليل (16 قسماً)', icon: 'catalog' },
+      { href: '/catalog', label: 'دليل التحاليل الشامل (349+)', icon: 'catalog' },
       { href: '/pricing', label: 'إعادة التسعير الذكي', icon: 'pricing' },
     ],
   },
@@ -35,10 +35,11 @@ const NAV_GROUPS = [
     ],
   },
   {
-    title: 'المالية والتسليم والمنصة',
+    title: 'المالية والتنسيق والتسليم',
     items: [
+      { href: '/report-designer', label: 'تنسيق الفاتورة والتقرير', icon: 'printer' },
       { href: '/billing', label: 'الخزينة والورديات والموافقات', icon: 'billing' },
-      { href: '/notifications', label: 'التسليم عبر واتساب / SMS', icon: 'qr' },
+      { href: '/notifications', label: 'واتساب ومتابعة المرضى', icon: 'qr' },
       { href: '/saas', label: 'SaaS والمزامنة والتدقيق', icon: 'saas' },
     ],
   },
