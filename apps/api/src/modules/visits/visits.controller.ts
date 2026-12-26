@@ -1,12 +1,16 @@
-import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Inject, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import { calculateExactAge, consolidateSpecimenTubes, generateUuidV7 } from '@lims/clinical-engine';
 import { CreateVisitSchema } from '@lims/shared-types';
 import { PrismaService } from '../../common/prisma.service';
+import { RealtimeService } from '../../common/realtime.service';
 import { AuthUser, CurrentUser } from '../../common/auth.guard';
 
 @Controller('api/v1/visits')
 export class VisitsController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(RealtimeService) private readonly realtime: RealtimeService,
+  ) {}
 
   @Get()
   async listVisits(@CurrentUser() user: AuthUser, @Query('status') status?: string) {
@@ -18,6 +22,8 @@ export class VisitsController {
       include: {
         patient: true,
         branch: { select: { code: true, nameAr: true } },
+        contract: { select: { id: true, code: true, nameAr: true } },
+        referringDoctor: { select: { id: true, nameAr: true } },
         samples: true,
         orders: {
           include: {
@@ -34,11 +40,9 @@ export class VisitsController {
 
   /**
    * Fast Reception Visit Registration:
-   * - Expands packages + individual tests with immutable price snapshot (priceCharged)
-   * - Runs Smart Tube Consolidation to minimize specimen tubes & generate barcodes
-   * - Records initial Payment inside open CashShift
-   * - Auto-triggers Mobile Push Approval Request if discount exceeds cashier's role ceiling
-   * - Writes Transactional Outbox event for Hybrid Sync
+   * - Supports Cash OR B2B Contract/Insurance (auto-computes Patient Co-Pay vs Contract Share)
+   * - Links Referring Doctor for commission analytics
+   * - Runs Smart Tube Consolidation + immutable price snapshot + Mobile Push Approval + SSE broadcast
    */
   @Post()
   async createVisit(@CurrentUser() user: AuthUser, @Body() rawBody: unknown) {
@@ -55,6 +59,14 @@ export class VisitsController {
       where: { tenantId: user.tenantId, ...(body.branchId ? { id: body.branchId } : {}) },
     });
     if (!branch) throw new BadRequestException('No active branch found');
+
+    const contract = body.contractId
+      ? await this.prisma.contractEntity.findFirst({ where: { id: body.contractId, tenantId: user.tenantId } })
+      : null;
+
+    const doctor = body.referringDoctorId
+      ? await this.prisma.referringDoctor.findFirst({ where: { id: body.referringDoctorId, tenantId: user.tenantId } })
+      : null;
 
     // Resolve tests from direct selection + expanded packages
     const resolvedTestIds = new Set<string>(body.testIds);
@@ -81,10 +93,13 @@ export class VisitsController {
     });
 
     const subtotal = tests.reduce((acc, t) => acc + t.basePrice, 0);
-    const totalDiscount = Math.min(subtotal, body.discountAmount + packageDiscountSavings);
+    const contractDiscount = contract ? Number(((subtotal * contract.discountPct) / 100).toFixed(2)) : 0;
+    const totalDiscount = Math.min(subtotal, body.discountAmount + packageDiscountSavings + contractDiscount);
     const manualDiscountPct = subtotal > 0 ? (body.discountAmount / subtotal) * 100 : 0;
-    const netTotal = Math.max(0, subtotal - totalDiscount);
-    const paidAmount = Math.min(netTotal, body.paidAmount);
+    const netTotal = Math.max(0, Number((subtotal - totalDiscount).toFixed(2)));
+    const patientShare = contract ? Number(((netTotal * contract.patientCopayPct) / 100).toFixed(2)) : netTotal;
+    const contractShare = contract ? Number((netTotal - patientShare).toFixed(2)) : 0;
+    const paidAmount = Math.min(patientShare, body.paidAmount);
 
     // Generate branch-prefixed sequential visit number
     const todayStr = new Date().toISOString().slice(2, 10).replace(/-/g, '');
@@ -117,15 +132,19 @@ export class VisitsController {
           tenantId: user.tenantId,
           branchId: branch.id,
           patientId: patient.id,
+          contractId: contract?.id ?? null,
+          referringDoctorId: doctor?.id ?? null,
           visitNumber,
           ageAtVisitDays: age.totalDays,
           physiologicalState: body.physiologicalState,
           priority: body.priority,
-          referringDoctorName: body.referringDoctorName ?? null,
+          referringDoctorName: doctor?.nameAr ?? body.referringDoctorName ?? null,
           subtotal,
           discountAmount: totalDiscount,
-          discountReason: body.discountReason ?? (packageDiscountSavings > 0 ? 'باقة عروض' : null),
+          discountReason: body.discountReason ?? (contract ? `تعاقد: ${contract.nameAr}` : packageDiscountSavings > 0 ? 'باقة عروض' : null),
           netTotal,
+          patientShare,
+          contractShare,
           paidAmount,
           status: 'REGISTERED',
           portalAccessCode,
@@ -240,6 +259,15 @@ export class VisitsController {
       entityType: 'VISIT',
       entityId: visitId,
       afterData: { visitNumber, testsCount: tests.length, tubesCount: consolidated.length, netTotal, paidAmount },
+    });
+
+    this.realtime.emit({
+      tenantId: user.tenantId,
+      type: 'VISIT_CREATED',
+      channel: 'WEB',
+      summaryAr: `تسجيل زيارة جديدة ${visitNumber} — ${patient.fullNameAr} (${netTotal} ج.م)`,
+      entityType: 'VISIT',
+      entityId: visitId,
     });
 
     return {

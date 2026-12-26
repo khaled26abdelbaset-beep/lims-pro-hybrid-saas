@@ -13,7 +13,7 @@ import { MobileSvgIcon } from './src/components/MobileSvgIcons';
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:4000';
 
-type MobileTab = 'dashboard' | 'pricing' | 'approvals' | 'archive' | 'staff';
+type MobileTab = 'dashboard' | 'pricing' | 'ops' | 'archive' | 'staff';
 
 export default function App() {
   const [darkMode, setDarkMode] = useState(false);
@@ -22,10 +22,14 @@ export default function App() {
   const [password, setPassword] = useState('Admin@123');
   const [tab, setTab] = useState<MobileTab>('dashboard');
   const [dashboard, setDashboard] = useState<any>(null);
+  const [bi, setBi] = useState<any>(null);
   const [tests, setTests] = useState<any[]>([]);
   const [testSearch, setTestSearch] = useState('');
   const [bulkPct, setBulkPct] = useState('10');
   const [lastBatchId, setLastBatchId] = useState<string | null>(null);
+  const [homeVisits, setHomeVisits] = useState<any[]>([]);
+  const [inventory, setInventory] = useState<any[]>([]);
+  const [pendingOrders, setPendingOrders] = useState<any[]>([]);
   const [archiveQ, setArchiveQ] = useState('');
   const [archiveItems, setArchiveItems] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
@@ -49,18 +53,35 @@ export default function App() {
   async function login() {
     const res = await api('/api/v1/auth/login', 'POST', { username, password, tenantSlug: 'alnoor-lab' }, null);
     setToken(res.accessToken);
-    setToast('تم الدخول بنجاح — مزامنة فورية مع المعمل');
-    const dash = await api('/api/v1/billing/dashboard', 'GET', undefined, res.accessToken);
+    setToast('✓ متصل مباشرة بالمنظومة الموحدة — كل أمر ينعكس فوراً على الويب');
+    const [dash, biData] = await Promise.all([
+      api('/api/v1/billing/dashboard', 'GET', undefined, res.accessToken),
+      api('/api/v1/analytics/bi', 'GET', undefined, res.accessToken),
+    ]);
     setDashboard(dash);
+    setBi(biData);
   }
 
   async function refreshCurrentTab() {
     if (!token) return;
-    if (tab === 'dashboard' || tab === 'approvals') {
-      setDashboard(await api('/api/v1/billing/dashboard'));
+    if (tab === 'dashboard') {
+      const [dash, biData] = await Promise.all([api('/api/v1/billing/dashboard'), api('/api/v1/analytics/bi')]);
+      setDashboard(dash);
+      setBi(biData);
     } else if (tab === 'pricing') {
       const res = await api(`/api/v1/catalog/search?q=${encodeURIComponent(testSearch)}&includeInactive=true`);
       setTests(res.items ?? []);
+    } else if (tab === 'ops') {
+      const [dash, hv, inv, wl] = await Promise.all([
+        api('/api/v1/billing/dashboard'),
+        api('/api/v1/home-visits'),
+        api('/api/v1/inventory'),
+        api('/api/v1/results/worklist'),
+      ]);
+      setDashboard(dash);
+      setHomeVisits(hv);
+      setInventory(inv);
+      setPendingOrders((wl ?? []).filter((o: any) => o.workflowStatus !== 'MEDICALLY_APPROVED'));
     } else if (tab === 'archive') {
       const res = await api(`/api/v1/archive/search?q=${encodeURIComponent(archiveQ)}`);
       setArchiveItems(res.items ?? []);
@@ -79,7 +100,7 @@ export default function App() {
       reason: 'تعديل فوري من تطبيق موبايل مدير المعمل',
       channel: 'MOBILE_ADMIN_APP',
     });
-    setToast('✓ تم تعديل السعر ونزوله للفرع المحلي خلال ثوانٍ');
+    setToast('✓ تم تنفيذ أمر السعر وبثه فورياً لكل صفحات الويب والفروع');
     refreshCurrentTab();
   }
 
@@ -94,7 +115,7 @@ export default function App() {
       channel: 'MOBILE_ADMIN_APP',
     });
     setLastBatchId(res.batchId);
-    setToast(`✓ تم تعديل أسعار ${res.affectedCount} تحليل بنجاح`);
+    setToast(`✓ تم تعديل أسعار ${res.affectedCount} تحليل وبثها للنظام فوراً`);
     refreshCurrentTab();
   }
 
@@ -102,22 +123,42 @@ export default function App() {
     if (!lastBatchId) return;
     await api(`/api/v1/pricing/rollback/${lastBatchId}`, 'POST', { channel: 'MOBILE_ADMIN_APP' });
     setLastBatchId(null);
-    setToast('↺ تم التراجع واستعادة الأسعار السابقة بالكامل');
+    setToast('↺ تم التراجع واستعادة الأسعار السابقة بالكامل على كل الأجهزة');
     refreshCurrentTab();
   }
 
   async function decideApproval(id: string, decision: 'APPROVED' | 'REJECTED') {
-    await api(`/api/v1/billing/approvals/${id}/decide`, 'POST', {
-      decision,
+    await api(`/api/v1/billing/approvals/${id}/decide`, 'POST', { decision, channel: 'MOBILE_ADMIN_APP' });
+    setToast(decision === 'APPROVED' ? '✓ تمت الموافقة الفورية وبثها لشاشات الاستقبال' : 'تم رفض الطلب');
+    refreshCurrentTab();
+  }
+
+  async function advanceHomeVisit(id: string, status: string) {
+    await api(`/api/v1/home-visits/${id}/status`, 'PATCH', { status, channel: 'MOBILE_ADMIN_APP' });
+    setToast(`✓ تم تحديث الزيارة المنزلية إلى ${status} على السيستم`);
+    refreshCurrentTab();
+  }
+
+  async function restockInventory(id: string) {
+    await api(`/api/v1/inventory/items/${id}/adjust`, 'POST', {
+      qtyDelta: 100,
+      txType: 'STOCK_IN',
+      notes: 'أمر توريد سريع من تطبيق الموبايل',
       channel: 'MOBILE_ADMIN_APP',
     });
-    setToast(decision === 'APPROVED' ? '✓ تمت الموافقة الفورية من الموبايل' : 'تم رفض الطلب');
+    setToast('✓ تم توريد +100 للمخزن وتحديث رصيد السيستم لحظياً');
+    refreshCurrentTab();
+  }
+
+  async function remoteApproveOrder(orderId: string) {
+    await api(`/api/v1/results/orders/${orderId}/medical-approve`, 'POST', { channel: 'MOBILE_ADMIN_APP' });
+    setToast('✓ تم الاعتماد الطبي عن بُعد ونشر التقرير بـ QR على البوابة');
     refreshCurrentTab();
   }
 
   async function toggleStaff(id: string, isActive: boolean) {
     await api(`/api/v1/auth/users/${id}/toggle`, 'PATCH', { isActive, channel: 'MOBILE_ADMIN_APP' });
-    setToast(isActive ? 'تم تفعيل حساب الموظف' : 'تم إيقاف حساب الموظف فوراً');
+    setToast(isActive ? 'تم تفعيل حساب الموظف' : 'تم إيقاف حساب الموظف فوراً على السيستم');
     refreshCurrentTab();
   }
 
@@ -125,9 +166,9 @@ export default function App() {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: palette.canvas, justifyContent: 'center', padding: 20 }]}>
         <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-          <Text style={[styles.title, { color: palette.primary }]}>LIMS Pro — تطبيق إدارة المعمل</Text>
+          <Text style={[styles.title, { color: palette.primary }]}>LIMS Pro — تطبيق القيادة الموحد للمعمل</Text>
           <Text style={[styles.subtitle, { color: palette.textSecondary }]}>
-            تحكم كامل في الأسعار، الورديات، الأرشيف، والموافقات الفورية من موبايلك
+            مرتبط مباشرة بقاعدة البيانات والويب — كل أمر يُنفّذ من هنا ينعكس لحظياً على كامل السيستم
           </Text>
           <TextInput
             value={username}
@@ -154,8 +195,8 @@ export default function App() {
     <SafeAreaView style={[styles.container, { backgroundColor: palette.canvas }]}>
       <View style={[styles.header, { backgroundColor: palette.surface, borderColor: palette.border }]}>
         <View>
-          <Text style={[styles.headerTitle, { color: palette.textPrimary }]}>لوحة تحكم الموبايل — معمل النور</Text>
-          <Text style={{ fontSize: 11, color: palette.primary }}>متصل بالسيرفر المحلي Edge ✓ • ISO Eye-Comfort</Text>
+          <Text style={[styles.headerTitle, { color: palette.textPrimary }]}>LIMS Pro Mobile — تحكم كامل موحّد</Text>
+          <Text style={{ fontSize: 11, color: palette.primary }}>مرتبط حياً بالسيستم وقاعدة البيانات ✓</Text>
         </View>
         <TouchableOpacity
           onPress={() => setDarkMode((d) => !d)}
@@ -172,22 +213,32 @@ export default function App() {
       ) : null}
 
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 14, gap: 12 }}>
-        {tab === 'dashboard' && dashboard && (
+        {tab === 'dashboard' && dashboard && bi && (
           <>
             <View style={styles.gridRow}>
               <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                <Text style={{ fontSize: 11, color: palette.textSecondary }}>إجمالي الإيرادات</Text>
-                <Text style={[styles.kpiVal, { color: palette.primary }]}>{dashboard.kpis.totalRevenue} ج.م</Text>
+                <Text style={{ fontSize: 11, color: palette.textSecondary }}>إجمالي الإيراد</Text>
+                <Text style={[styles.kpiVal, { color: palette.primary }]}>{bi.summary.totalRevenue} ج.م</Text>
               </View>
               <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                <Text style={{ fontSize: 11, color: palette.textSecondary }}>زيارات مؤرشفة</Text>
-                <Text style={[styles.kpiVal, { color: palette.textPrimary }]}>{dashboard.kpis.totalVisitsCount}</Text>
+                <Text style={{ fontSize: 11, color: palette.textSecondary }}>صافي الهامش</Text>
+                <Text style={[styles.kpiVal, { color: '#059669' }]}>{bi.summary.grossMarginEgp} ج.م</Text>
+              </View>
+            </View>
+            <View style={styles.gridRow}>
+              <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                <Text style={{ fontSize: 11, color: palette.textSecondary }}>أصناف مخزن منخفضة</Text>
+                <Text style={[styles.kpiVal, { color: '#DC2626' }]}>{bi.summary.lowStockCount}</Text>
+              </View>
+              <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                <Text style={{ fontSize: 11, color: palette.textSecondary }}>موافقات معلقة</Text>
+                <Text style={[styles.kpiVal, { color: '#D97706' }]}>{dashboard.pendingApprovals.length}</Text>
               </View>
             </View>
             <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
               <View style={styles.rowBetween}>
                 <MobileSvgIcon name="cloud" color={palette.primary} />
-                <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>صحة السيرفرات المحلية (Edge Nodes)</Text>
+                <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>صحة الفروع والسيرفرات المحلية (Edge)</Text>
               </View>
               {dashboard.edgeNodes.map((n: any) => (
                 <View key={n.branchId} style={styles.listRow}>
@@ -203,14 +254,14 @@ export default function App() {
           <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, gap: 10 }]}>
             <View style={styles.rowBetween}>
               <MobileSvgIcon name="pricing" color={palette.primary} />
-              <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>إعادة تسعير التحاليل من الموبايل</Text>
+              <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>إعادة تسعير التحاليل (تنعكس فوراً على السيستم)</Text>
             </View>
             <View style={styles.gridRow}>
               <TextInput
                 value={bulkPct}
                 onChangeText={setBulkPct}
                 keyboardType="numeric"
-                placeholder="نسبة الزيادة %"
+                placeholder="النسبة %"
                 style={[styles.input, { flex: 1, backgroundColor: palette.surfaceElevated, borderColor: palette.border, color: palette.textPrimary }]}
               />
               <TouchableOpacity onPress={applyBulkIncrease} style={[styles.primaryBtn, { flex: 1, backgroundColor: palette.primary }]}>
@@ -245,26 +296,79 @@ export default function App() {
           </View>
         )}
 
-        {tab === 'approvals' && dashboard && (
-          <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, gap: 10 }]}>
-            <View style={styles.rowBetween}>
-              <MobileSvgIcon name="shield" color={palette.primary} />
-              <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>موافقات فورية بضغطة زر</Text>
+        {tab === 'ops' && (
+          <>
+            <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, gap: 8 }]}>
+              <View style={styles.rowBetween}>
+                <MobileSvgIcon name="shield" color={palette.primary} />
+                <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>موافقات الخصم والمرتجعات ({dashboard?.pendingApprovals?.length ?? 0})</Text>
+              </View>
+              {(dashboard?.pendingApprovals ?? []).map((req: any) => (
+                <View key={req.id} style={{ padding: 10, borderRadius: 10, backgroundColor: palette.surfaceElevated, gap: 6 }}>
+                  <Text style={{ color: palette.textPrimary, fontWeight: '700' }}>{req.titleAr}</Text>
+                  <View style={styles.gridRow}>
+                    <TouchableOpacity onPress={() => decideApproval(req.id, 'APPROVED')} style={[styles.primaryBtn, { flex: 1, backgroundColor: '#059669' }]}>
+                      <Text style={styles.primaryBtnText}>موافقة ✓</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => decideApproval(req.id, 'REJECTED')} style={[styles.primaryBtn, { flex: 1, backgroundColor: '#DC2626' }]}>
+                      <Text style={styles.primaryBtnText}>رفض ✕</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))}
             </View>
-            {dashboard.pendingApprovals.map((req: any) => (
-              <View key={req.id} style={{ padding: 10, borderRadius: 10, backgroundColor: palette.surfaceElevated, gap: 6 }}>
-                <Text style={{ color: palette.textPrimary, fontWeight: '700' }}>{req.titleAr}</Text>
-                <View style={styles.gridRow}>
-                  <TouchableOpacity onPress={() => decideApproval(req.id, 'APPROVED')} style={[styles.primaryBtn, { flex: 1, backgroundColor: '#059669' }]}>
-                    <Text style={styles.primaryBtnText}>موافقة ✓</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => decideApproval(req.id, 'REJECTED')} style={[styles.primaryBtn, { flex: 1, backgroundColor: '#DC2626' }]}>
-                    <Text style={styles.primaryBtnText}>رفض ✕</Text>
+
+            <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, gap: 8 }]}>
+              <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>توجيه الزيارات المنزلية ({homeVisits.length})</Text>
+              {homeVisits.slice(0, 5).map((hv) => (
+                <View key={hv.id} style={[styles.listRow, { borderBottomWidth: 1, borderBottomColor: palette.border, paddingVertical: 6 }]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: palette.textPrimary, fontWeight: '700', fontSize: 12 }}>{hv.patientNameAr}</Text>
+                    <Text style={{ color: palette.textSecondary, fontSize: 11 }}>{hv.timeSlot} • {hv.status}</Text>
+                  </View>
+                  {hv.status !== 'DELIVERED_TO_LAB' && (
+                    <TouchableOpacity
+                      onPress={() => advanceHomeVisit(hv.id, hv.status === 'SCHEDULED' ? 'EN_ROUTE' : hv.status === 'EN_ROUTE' ? 'COLLECTED' : 'DELIVERED_TO_LAB')}
+                      style={[styles.badgeBtn, { backgroundColor: palette.primarySoft, borderColor: palette.primary }]}
+                    >
+                      <Text style={{ color: palette.primary, fontSize: 11, fontWeight: '700' }}>المرحلة التالية ←</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              ))}
+            </View>
+
+            <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, gap: 8 }]}>
+              <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>تنبيهات المخزن وتوريد سريع</Text>
+              {inventory.slice(0, 4).map((it) => (
+                <View key={it.id} style={styles.listRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ color: palette.textPrimary, fontWeight: '700', fontSize: 12 }}>{it.nameAr}</Text>
+                    <Text style={{ color: it.isLowStock ? '#DC2626' : palette.textSecondary, fontSize: 11 }}>
+                      الرصيد: {it.stockQty} {it.unit} {it.isLowStock ? '⚠️ منخفض' : ''}
+                    </Text>
+                  </View>
+                  <TouchableOpacity onPress={() => restockInventory(it.id)} style={[styles.badgeBtn, { borderColor: palette.primary }]}>
+                    <Text style={{ color: palette.primary, fontSize: 11, fontWeight: '700' }}>+100 توريد</Text>
                   </TouchableOpacity>
                 </View>
+              ))}
+            </View>
+
+            {pendingOrders.length > 0 && (
+              <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border, gap: 8 }]}>
+                <Text style={[styles.sectionTitle, { color: palette.textPrimary }]}>الاعتماد الطبي عن بُعد (للاستشاري)</Text>
+                {pendingOrders.slice(0, 4).map((o) => (
+                  <View key={o.id} style={styles.listRow}>
+                    <Text style={{ color: palette.textPrimary, fontSize: 12, fontWeight: '700' }}>{o.visit?.patient?.fullNameAr} — {o.test?.code}</Text>
+                    <TouchableOpacity onPress={() => remoteApproveOrder(o.id)} style={[styles.badgeBtn, { backgroundColor: '#ECFDF5', borderColor: '#059669' }]}>
+                      <Text style={{ color: '#059669', fontSize: 11, fontWeight: '700' }}>اعتماد ✓</Text>
+                    </TouchableOpacity>
+                  </View>
+                ))}
               </View>
-            ))}
-          </View>
+            )}
+          </>
         )}
 
         {tab === 'archive' && (
@@ -314,13 +418,12 @@ export default function App() {
         )}
       </ScrollView>
 
-      {/* Bottom Tab Navigation */}
       <View style={[styles.tabBar, { backgroundColor: palette.surface, borderColor: palette.border }]}>
         {(
           [
             ['dashboard', 'الرئيسية'],
             ['pricing', 'الأسعار'],
-            ['approvals', 'الموافقات'],
+            ['ops', 'العمليات'],
             ['archive', 'الأرشيف'],
             ['staff', 'الموظفون'],
           ] as Array<[MobileTab, string]>
@@ -350,7 +453,7 @@ const styles = StyleSheet.create({
   badgeBtn: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
   gridRow: { flexDirection: 'row', gap: 10 },
   kpiCard: { flex: 1, borderRadius: 12, borderWidth: 1, padding: 12 },
-  kpiVal: { fontSize: 18, fontWeight: '800', marginTop: 4 },
+  kpiVal: { fontSize: 17, fontWeight: '800', marginTop: 4 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   listRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 },
   toast: { padding: 10, alignItems: 'center' },

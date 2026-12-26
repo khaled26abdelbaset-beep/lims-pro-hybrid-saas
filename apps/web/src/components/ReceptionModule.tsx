@@ -28,13 +28,18 @@ export function ReceptionModule({ onRefreshDashboard }: { onRefreshDashboard: ()
   const [discountAmount, setDiscountAmount] = useState(0);
   const [paidAmount, setPaidAmount] = useState<number | null>(null);
   const [paymentMethod, setPaymentMethod] = useState('CASH');
-  const [referringDoctorName, setReferringDoctorName] = useState('');
+  const [contracts, setContracts] = useState<any[]>([]);
+  const [doctors, setDoctors] = useState<any[]>([]);
+  const [contractId, setContractId] = useState('');
+  const [referringDoctorId, setReferringDoctorId] = useState('');
   const [saving, setSaving] = useState(false);
   const [receipt, setReceipt] = useState<any>(null);
 
   useEffect(() => {
     apiRequest('/api/v1/catalog/packages').then(setPackages).catch(() => {});
     apiRequest('/api/v1/patients').then(setPatients).catch(() => {});
+    apiRequest('/api/v1/contracts').then(setContracts).catch(() => {});
+    apiRequest('/api/v1/doctors').then(setDoctors).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -58,9 +63,12 @@ export function ReceptionModule({ onRefreshDashboard }: { onRefreshDashboard: ()
     return () => clearTimeout(timer);
   }, [patientSearch]);
 
+  const activeContract = contracts.find((c) => c.id === contractId);
   const subtotal = selectedTests.reduce((acc, t) => acc + t.basePrice, 0);
-  const netTotal = Math.max(0, subtotal - discountAmount);
-  const effectivePaid = paidAmount === null ? netTotal : paidAmount;
+  const contractDisc = activeContract ? Math.round((subtotal * activeContract.discountPct) / 100) : 0;
+  const netTotal = Math.max(0, subtotal - discountAmount - contractDisc);
+  const patientDue = activeContract ? Math.round((netTotal * activeContract.patientCopayPct) / 100) : netTotal;
+  const effectivePaid = paidAmount === null ? patientDue : paidAmount;
 
   // Live preview of Smart Tube Consolidation
   const uniqueTubes = Array.from(
@@ -87,6 +95,8 @@ export function ReceptionModule({ onRefreshDashboard }: { onRefreshDashboard: ()
         method: 'POST',
         body: {
           patientId: selectedPatient.id,
+          contractId: contractId || undefined,
+          referringDoctorId: referringDoctorId || undefined,
           physiologicalState,
           priority,
           testIds: selectedTests.map((t) => t.id),
@@ -94,7 +104,6 @@ export function ReceptionModule({ onRefreshDashboard }: { onRefreshDashboard: ()
           discountAmount,
           paidAmount: effectivePaid,
           paymentMethod,
-          referringDoctorName: referringDoctorName || undefined,
         },
       });
       setReceipt(res);
@@ -337,12 +346,32 @@ export function ReceptionModule({ onRefreshDashboard }: { onRefreshDashboard: ()
               <option value="STAT">مستعجل جداً (STAT)</option>
             </select>
           </div>
-          <input
-            value={referringDoctorName}
-            onChange={(e) => setReferringDoctorName(e.target.value)}
-            placeholder="الطبيب المحوّل (اختياري)"
-            className="w-full px-3 py-2 text-xs rounded-lg bg-elevated border border-line"
-          />
+          <div className="grid grid-cols-2 gap-2">
+            <select
+              value={contractId}
+              onChange={(e) => setContractId(e.target.value)}
+              className="px-2.5 py-2 text-xs rounded-lg bg-elevated border border-line"
+            >
+              <option value="">نقدي (Walk-in)</option>
+              {contracts.map((c) => (
+                <option key={c.id} value={c.id}>
+                  تعاقد: {c.nameAr} (تحمل {c.patientCopayPct}%)
+                </option>
+              ))}
+            </select>
+            <select
+              value={referringDoctorId}
+              onChange={(e) => setReferringDoctorId(e.target.value)}
+              className="px-2.5 py-2 text-xs rounded-lg bg-elevated border border-line"
+            >
+              <option value="">الطبيب المحوّل (اختياري)</option>
+              {doctors.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.nameAr} — {d.specialtyAr}
+                </option>
+              ))}
+            </select>
+          </div>
 
           {/* Smart Tube Consolidation Live Preview */}
           {selectedTests.length > 0 && (

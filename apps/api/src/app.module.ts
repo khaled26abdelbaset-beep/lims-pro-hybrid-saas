@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { PrismaService } from './common/prisma.service';
+import { RealtimeService } from './common/realtime.service';
 import { JwtRbacGuard } from './common/auth.guard';
 import { AuthController } from './modules/auth/auth.controller';
 import { TenantsController } from './modules/tenants/tenants.controller';
@@ -14,6 +15,12 @@ import { ReportingController } from './modules/reporting/reporting.controller';
 import { ArchiveController } from './modules/archive/archive.controller';
 import { BillingController } from './modules/billing/billing.controller';
 import { SyncAuditController } from './modules/sync/sync.controller';
+import { RealtimeController } from './modules/realtime/realtime.controller';
+import { ContractsDoctorsOutsourceController } from './modules/contracts/contracts.controller';
+import { HomeVisitsController } from './modules/home-visits/home-visits.controller';
+import { InventoryController } from './modules/inventory/inventory.controller';
+import { QualityController } from './modules/quality/quality.controller';
+import { NotificationsAndBiController } from './modules/notifications/notifications.controller';
 
 @Module({
   controllers: [
@@ -29,9 +36,16 @@ import { SyncAuditController } from './modules/sync/sync.controller';
     ArchiveController,
     BillingController,
     SyncAuditController,
+    RealtimeController,
+    ContractsDoctorsOutsourceController,
+    HomeVisitsController,
+    InventoryController,
+    QualityController,
+    NotificationsAndBiController,
   ],
   providers: [
     PrismaService,
+    RealtimeService,
     {
       provide: APP_GUARD,
       useClass: JwtRbacGuard,

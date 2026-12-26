@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Inject, NotFoundException, Param, Post, Query } from '@nestjs/common';
 import {
   evaluateClinicalFormula,
   evaluateNumericFlag,
@@ -9,11 +9,15 @@ import {
 } from '@lims/clinical-engine';
 import { Gender, PhysiologicalState, SaveOrderResultsSchema } from '@lims/shared-types';
 import { PrismaService } from '../../common/prisma.service';
+import { RealtimeService } from '../../common/realtime.service';
 import { AuthUser, CurrentUser, Roles } from '../../common/auth.guard';
 
 @Controller('api/v1/results')
 export class ResultsController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(RealtimeService) private readonly realtime: RealtimeService,
+  ) {}
 
   @Get('worklist')
   async getWorklist(
@@ -148,11 +152,53 @@ export class ResultsController {
 
       let flag = 'NORMAL';
       let rangeSnapshot = matchedRange?.displayText ?? '—';
+      let deltaAlert: string | null = null;
 
       if (numericValue !== null) {
         const evaluated = evaluateNumericFlag(numericValue, matchedRange);
         flag = evaluated.flag;
         rangeSnapshot = evaluated.rangeSnapshot;
+
+        // Automatic Delta Check against patient's previous result for same parameter
+        const previousVal = await this.prisma.resultValue.findFirst({
+          where: {
+            tenantId: user.tenantId,
+            parameterId: param.id,
+            visitOrder: { visit: { patientId: order.visit.patientId }, id: { not: orderId } },
+            numericValue: { not: null },
+          },
+          orderBy: { updatedAt: 'desc' },
+        });
+        if (previousVal?.numericValue && previousVal.numericValue !== 0) {
+          const pctChange = Math.abs(((numericValue - previousVal.numericValue) / previousVal.numericValue) * 100);
+          if (pctChange >= 35) {
+            deltaAlert = `Delta Check: تغيّر ${pctChange.toFixed(0)}% عن آخر نتيجة (${previousVal.numericValue})`;
+          }
+        }
+
+        // Auto-create mandatory Critical / Panic Value Read-Back Alert (ISO 15189)
+        if (flag === 'CRITICAL_HIGH' || flag === 'CRITICAL_LOW') {
+          await this.prisma.criticalValueAlert.create({
+            data: {
+              id: generateUuidV7(),
+              tenantId: user.tenantId,
+              visitOrderId: orderId,
+              patientNameAr: order.visit.patient.fullNameAr,
+              parameterName: param.nameEn,
+              criticalValue: `${rawValue} ${param.unit ?? ''}`.trim(),
+              flag,
+              status: 'PENDING_READBACK',
+            },
+          });
+          this.realtime.emit({
+            tenantId: user.tenantId,
+            type: 'CRITICAL_VALUE_ALERT',
+            channel: 'WEB',
+            summaryAr: `⚠️ قيمة حرجة (${param.nameEn} = ${rawValue}) للمريض ${order.visit.patient.fullNameAr}`,
+            entityType: 'VISIT_ORDER',
+            entityId: orderId,
+          });
+        }
       } else {
         flag = evaluateQualitativeFlag(rawValue);
       }
@@ -167,6 +213,7 @@ export class ResultsController {
           rawValue,
           numericValue,
           flag,
+          deltaAlert,
           unitSnapshot: param.unit ?? null,
           rangeSnapshot,
           comment: comment ?? null,
@@ -176,6 +223,7 @@ export class ResultsController {
           rawValue,
           numericValue,
           flag,
+          deltaAlert,
           unitSnapshot: param.unit ?? null,
           rangeSnapshot,
           comment: comment ?? null,
@@ -260,9 +308,9 @@ export class ResultsController {
 
   /**
    * Final Medical Approval (Web or Mobile Consultant Sign-Off):
-   * - Stamps digital signature & approval timestamp
-   * - Publishes ReportRelease with QR verification token & financial gate flag
-   * - Enqueues immediate Hybrid Cloud Sync event for Online Patient Portal
+   * - Auto-deducts linked Inventory Reagent BOM stock (Test-to-Reagent Consumption)
+   * - Publishes ReportRelease with QR verification token & Financial Gate
+   * - Logs automatic WhatsApp/Portal release notification + broadcasts live SSE
    */
   @Roles('LAB_OWNER', 'MEDICAL_DIRECTOR')
   @Post('orders/:orderId/medical-approve')
@@ -273,7 +321,10 @@ export class ResultsController {
   ) {
     const order = await this.prisma.visitOrder.findFirst({
       where: { id: orderId, tenantId: user.tenantId },
-      include: { visit: { include: { orders: true } } },
+      include: {
+        visit: { include: { orders: true, patient: true } },
+        test: { include: { reagentBoms: true } },
+      },
     });
     if (!order) throw new NotFoundException('Order not found');
 
@@ -285,6 +336,26 @@ export class ResultsController {
         medApprovedAt: new Date(),
       },
     });
+
+    // Automatic Reagent BOM Deduction from Inventory
+    for (const bom of order.test.reagentBoms) {
+      await this.prisma.inventoryItem.update({
+        where: { id: bom.inventoryItemId },
+        data: { stockQty: { decrement: bom.qtyPerTest } },
+      });
+      await this.prisma.inventoryTransaction.create({
+        data: {
+          id: generateUuidV7(),
+          tenantId: user.tenantId,
+          inventoryItemId: bom.inventoryItemId,
+          txType: 'AUTO_CONSUME',
+          qtyDelta: -bom.qtyPerTest,
+          referenceId: orderId,
+          notes: `خصم تلقائي لتحليل ${order.test.code} — زيارة ${order.visit.visitNumber}`,
+          createdById: user.userId,
+        },
+      });
+    }
 
     // Check if all non-cancelled orders in this visit are approved
     const visitOrders = await this.prisma.visitOrder.findMany({
@@ -310,7 +381,7 @@ export class ResultsController {
       orderBy: { releaseVersion: 'desc' },
     });
 
-    const isFullyPaid = order.visit.paidAmount >= order.visit.netTotal - 0.01;
+    const isFullyPaid = order.visit.paidAmount >= (order.visit.patientShare > 0 ? order.visit.patientShare : order.visit.netTotal) - 0.01;
     let release = existingRelease;
     if (!release) {
       release = await this.prisma.reportRelease.create({
@@ -325,6 +396,18 @@ export class ResultsController {
         },
       });
     }
+
+    await this.prisma.notificationLog.create({
+      data: {
+        id: generateUuidV7(),
+        tenantId: user.tenantId,
+        visitId: order.visitId,
+        channel: 'WHATSAPP',
+        recipient: order.visit.patient.whatsappPhone ?? order.visit.patient.phone,
+        messageBody: `تم اعتماد نتيجة ${order.test.nameAr} للمريض ${order.visit.patient.fullNameAr} — رمز التحقق QR: ${release.verificationToken}`,
+        status: 'QUEUED',
+      },
+    });
 
     await this.prisma.enqueueSyncEvent({
       tenantId: user.tenantId,
@@ -348,6 +431,15 @@ export class ResultsController {
       entityType: 'VISIT_ORDER',
       entityId: orderId,
       afterData: { verificationToken: release.verificationToken, allApproved },
+    });
+
+    this.realtime.emit({
+      tenantId: user.tenantId,
+      type: 'ORDER_APPROVED',
+      channel: body?.channel ?? 'WEB',
+      summaryAr: `تم الاعتماد الطبي لتحليل ${order.test.code} (${order.visit.patient.fullNameAr})`,
+      entityType: 'VISIT_ORDER',
+      entityId: orderId,
     });
 
     return { order: updated, reportRelease: release, visitCompleted: allApproved };

@@ -477,6 +477,215 @@ async function main() {
     }
   }
 
+  // 7. Seed Phase 2–4 Operational Data (2nd Branch, Contracts, Doctors, Home Visits, Outsource, Inventory+BOM, IQC, Manifests, Notifications)
+  const branch2 = await prisma.branch.findUnique({ where: { tenantId_code: { tenantId: tenant.id, code: 'B02' } } });
+  if (!branch2) {
+    await prisma.branch.create({
+      data: {
+        id: generateUuidV7(),
+        tenantId: tenant.id,
+        code: 'B02',
+        nameAr: 'فرع مدينة نصر — عباس العقاد (مركز سحب)',
+        nameEn: 'Nasr City Branch — Collection Center',
+        address: 'شارع عباس العقاد، مدينة نصر، القاهرة',
+        phone: '01005559900',
+        isCentralLab: false,
+        edgeNodeId: 'edge-nasrcity-02',
+        lastSyncAt: new Date(),
+      },
+    });
+  }
+
+  const existingContracts = await prisma.contractEntity.count({ where: { tenantId: tenant.id } });
+  if (existingContracts === 0) {
+    const contractsSeed = [
+      { code: 'AXA', nameAr: 'أكسا للتأمين الطبي (AXA)', nameEn: 'AXA Medical Insurance', entityType: 'INSURANCE', discountPct: 20, patientCopayPct: 20, creditLimit: 250000, contactPhone: '16323' },
+      { code: 'ENG_SYN', nameAr: 'نقابة المهندسين المصرية', nameEn: 'Egyptian Engineers Syndicate', entityType: 'SYNDICATE', discountPct: 30, patientCopayPct: 40, creditLimit: 150000, contactPhone: '0225748900' },
+      { code: 'NBE', nameAr: 'البنك الأهلي المصري', nameEn: 'National Bank of Egypt', entityType: 'COMPANY', discountPct: 15, patientCopayPct: 10, creditLimit: 300000, contactPhone: '19623' },
+      { code: 'MED_SYN', nameAr: 'نقابة الأطباء — مشروع العلاج', nameEn: 'Doctors Syndicate Care Project', entityType: 'SYNDICATE', discountPct: 35, patientCopayPct: 30, creditLimit: 120000, contactPhone: '0227943166' },
+    ];
+    for (const c of contractsSeed) {
+      await prisma.contractEntity.create({ data: { id: generateUuidV7(), tenantId: tenant.id, ...c } });
+    }
+  }
+
+  const existingDoctors = await prisma.referringDoctor.count({ where: { tenantId: tenant.id } });
+  if (existingDoctors === 0) {
+    const doctorsSeed = [
+      { nameAr: 'د. حسام الدين الشريف', nameEn: 'Dr. Hossam El-Sherif', specialtyAr: 'باطنة وسكر وغدد صماء', clinicAddress: 'المعادي — برج الأطباء', phone: '01001122334', commissionPct: 10 },
+      { nameAr: 'د. منى عبد العزيز', nameEn: 'Dr. Mona Abdelaziz', specialtyAr: 'نساء وتوليد وحقن مجهري', clinicAddress: 'مدينة نصر — مكرم عبيد', phone: '01112233445', commissionPct: 10 },
+      { nameAr: 'د. شريف محمود سالم', nameEn: 'Dr. Sherif Salem', specialtyAr: 'أمراض القلب والأوعية الدموية', clinicAddress: 'مصر الجديدة — روكسي', phone: '01223344556', commissionPct: 8 },
+      { nameAr: 'د. نيفين طارق نصار', nameEn: 'Dr. Nevine Nassar', specialtyAr: 'طب الأطفال وحديثي الولادة', clinicAddress: 'المعادي — دجلة', phone: '01098877665', commissionPct: 10 },
+    ];
+    for (const d of doctorsSeed) {
+      await prisma.referringDoctor.create({ data: { id: generateUuidV7(), tenantId: tenant.id, ...d } });
+    }
+  }
+
+  const existingHomeVisits = await prisma.homeVisit.count({ where: { tenantId: tenant.id } });
+  if (existingHomeVisits === 0) {
+    await prisma.homeVisit.createMany({
+      data: [
+        {
+          id: generateUuidV7(),
+          tenantId: tenant.id,
+          patientNameAr: 'أ. سمير فؤاد عبدالمجيد',
+          phone: '01066778899',
+          address: 'المعادي الجديدة — عمارة 14 شارع اللاسلكي الدور 5',
+          gpsLink: 'https://maps.google.com/?q=29.9602,31.2569',
+          scheduledDate: new Date(),
+          timeSlot: '09:00 - 11:00',
+          requestedTestCodes: ['CBC', 'HBA1C', 'LIPID', 'KFT'],
+          visitFee: 150,
+          assignedPhlebId: userMap.get('phleb'),
+          assignedPhlebName: 'أ. كريم سامي (فني سحب)',
+          status: 'EN_ROUTE',
+          notes: 'المريض صائم 12 ساعة — كبار سن',
+        },
+        {
+          id: generateUuidV7(),
+          tenantId: tenant.id,
+          patientNameAr: 'م. هبة الله علاء الدين',
+          phone: '01144556677',
+          address: 'التجمع الخامس — كمبوند القطامية جاردنز فيلا 28',
+          gpsLink: 'https://maps.google.com/?q=30.0074,31.4913',
+          scheduledDate: new Date(Date.now() + 86_400_000),
+          timeSlot: '11:00 - 13:00',
+          requestedTestCodes: ['TSH', 'VIT_D', 'FERRITIN', 'CBC'],
+          visitFee: 200,
+          assignedPhlebId: userMap.get('phleb'),
+          assignedPhlebName: 'أ. كريم سامي (فني سحب)',
+          status: 'SCHEDULED',
+          notes: 'الاتصال قبل الوصول بـ 20 دقيقة',
+        },
+      ],
+    });
+  }
+
+  const existingOutsource = await prisma.outsourceLab.count({ where: { tenantId: tenant.id } });
+  if (existingOutsource === 0) {
+    await prisma.outsourceLab.createMany({
+      data: [
+        { id: generateUuidV7(), tenantId: tenant.id, code: 'REF_PATH', nameAr: 'المركز المرجعي للباثولوجي والأنسجة', phone: '0223681122', address: 'القصر العيني، القاهرة', defaultCost: 450 },
+        { id: generateUuidV7(), tenantId: tenant.id, code: 'GEN_PCR', nameAr: 'معامل الجينوم والبيولوجيا الجزيئية (PCR)', phone: '0233374455', address: 'الدقي، الجيزة', defaultCost: 550 },
+      ],
+    });
+  }
+
+  const existingInv = await prisma.inventoryItem.count({ where: { tenantId: tenant.id } });
+  if (existingInv === 0) {
+    const invSeeds = [
+      { sku: 'KIT-CBC-01', nameAr: 'كيت محلول صورة دم كاملة (Mindray Diluent/Lyse)', nameEn: 'CBC Hematology Reagent Kit', category: 'REAGENT_KIT', unit: 'test', stockQty: 420, reorderLevel: 80, unitCost: 22, lotNumber: 'LOT-26M11', expiryDate: new Date(Date.now() + 140 * 86_400_000), supplierName: 'شركة النيل للمستلزمات الطبية', linkTestCode: 'CBC' },
+      { sku: 'KIT-HBA1C-01', nameAr: 'كيت كارتريدج السكر التراكمي HbA1c', nameEn: 'HbA1c Cartridge Kit', category: 'REAGENT_KIT', unit: 'test', stockQty: 95, reorderLevel: 30, unitCost: 65, lotNumber: 'LOT-26A08', expiryDate: new Date(Date.now() + 110 * 86_400_000), supplierName: 'روش دياجنوستكس مصر', linkTestCode: 'HBA1C' },
+      { sku: 'KIT-GLU-01', nameAr: 'محلول جلوكوز هيكسوكيناز (Cobas)', nameEn: 'Glucose Hexokinase Reagent', category: 'REAGENT_KIT', unit: 'test', stockQty: 600, reorderLevel: 100, unitCost: 8, lotNumber: 'LOT-26G04', expiryDate: new Date(Date.now() + 200 * 86_400_000), supplierName: 'روش دياجنوستكس مصر', linkTestCode: 'FBS' },
+      { sku: 'KIT-TSH-01', nameAr: 'كيت هرمون الغدة الدرقية TSH CLIA', nameEn: 'TSH CLIA Reagent Pack', category: 'REAGENT_KIT', unit: 'test', stockQty: 18, reorderLevel: 25, unitCost: 48, lotNumber: 'LOT-26T02', expiryDate: new Date(Date.now() + 22 * 86_400_000), supplierName: 'أبوت دياجنوستكس', linkTestCode: 'TSH' },
+      { sku: 'TUBE-EDTA-01', nameAr: 'أنابيب سحب EDTA (غطاء موف)', nameEn: 'Vacuum EDTA Tubes (Lavender)', category: 'TUBE', unit: 'pcs', stockQty: 1200, reorderLevel: 250, unitCost: 3.5, lotNumber: 'TB-2026-E', expiryDate: new Date(Date.now() + 360 * 86_400_000), supplierName: 'شركة الدلتا الطبية', linkTestCode: null },
+      { sku: 'TUBE-GEL-01', nameAr: 'أنابيب سيرم جل (غطاء أصفر)', nameEn: 'Vacuum Serum Gel Tubes (Yellow)', category: 'TUBE', unit: 'pcs', stockQty: 1500, reorderLevel: 300, unitCost: 4.0, lotNumber: 'TB-2026-Y', expiryDate: new Date(Date.now() + 360 * 86_400_000), supplierName: 'شركة الدلتا الطبية', linkTestCode: null },
+    ];
+    for (const item of invSeeds) {
+      const invId = generateUuidV7();
+      await prisma.inventoryItem.create({
+        data: {
+          id: invId,
+          tenantId: tenant.id,
+          sku: item.sku,
+          nameAr: item.nameAr,
+          nameEn: item.nameEn,
+          category: item.category,
+          unit: item.unit,
+          stockQty: item.stockQty,
+          reorderLevel: item.reorderLevel,
+          unitCost: item.unitCost,
+          lotNumber: item.lotNumber,
+          expiryDate: item.expiryDate,
+          supplierName: item.supplierName,
+        },
+      });
+      if (item.linkTestCode) {
+        const t = await prisma.testDefinition.findUnique({ where: { tenantId_code: { tenantId: tenant.id, code: item.linkTestCode } } });
+        if (t) {
+          await prisma.testReagentBom.create({
+            data: { id: generateUuidV7(), tenantId: tenant.id, testId: t.id, inventoryItemId: invId, qtyPerTest: 1 },
+          });
+        }
+      }
+    }
+  }
+
+  const existingQc = await prisma.qcMaterial.count({ where: { tenantId: tenant.id } });
+  if (existingQc === 0) {
+    const qcGluId = generateUuidV7();
+    await prisma.qcMaterial.create({
+      data: {
+        id: qcGluId,
+        tenantId: tenant.id,
+        analyzerName: 'Cobas c311 Chemistry Analyzer',
+        parameterCode: 'FBS',
+        parameterName: 'Glucose Control — Level 2 (Normal)',
+        controlLevel: 'LEVEL_2_NORMAL',
+        lotNumber: 'QC-GLU-2026A',
+        targetMean: 100.0,
+        targetSd: 2.5,
+        unit: 'mg/dL',
+        runs: {
+          create: [
+            { id: generateUuidV7(), tenantId: tenant.id, measuredValue: 99.5, zScore: -0.2, westgardStatus: 'OK', enteredById: chemistId, createdAt: new Date(Date.now() - 6 * 86_400_000) },
+            { id: generateUuidV7(), tenantId: tenant.id, measuredValue: 101.2, zScore: 0.48, westgardStatus: 'OK', enteredById: chemistId, createdAt: new Date(Date.now() - 5 * 86_400_000) },
+            { id: generateUuidV7(), tenantId: tenant.id, measuredValue: 98.1, zScore: -0.76, westgardStatus: 'OK', enteredById: chemistId, createdAt: new Date(Date.now() - 4 * 86_400_000) },
+            { id: generateUuidV7(), tenantId: tenant.id, measuredValue: 102.8, zScore: 1.12, westgardStatus: 'OK', enteredById: chemistId, createdAt: new Date(Date.now() - 3 * 86_400_000) },
+            { id: generateUuidV7(), tenantId: tenant.id, measuredValue: 105.4, zScore: 2.16, westgardStatus: 'WARNING_1_2S', correctiveAction: 'فحص المعايرة وإعادة التشغيل — مطابق', enteredById: chemistId, createdAt: new Date(Date.now() - 2 * 86_400_000) },
+            { id: generateUuidV7(), tenantId: tenant.id, measuredValue: 100.4, zScore: 0.16, westgardStatus: 'OK', enteredById: chemistId, createdAt: new Date(Date.now() - 86_400_000) },
+            { id: generateUuidV7(), tenantId: tenant.id, measuredValue: 99.8, zScore: -0.08, westgardStatus: 'OK', enteredById: chemistId, createdAt: new Date() },
+          ],
+        },
+      },
+    });
+  }
+
+  const existingManifests = await prisma.branchManifest.count({ where: { tenantId: tenant.id } });
+  if (existingManifests === 0) {
+    await prisma.branchManifest.create({
+      data: {
+        id: generateUuidV7(),
+        tenantId: tenant.id,
+        manifestCode: 'MAN-B02-261226-01',
+        fromBranchName: 'فرع مدينة نصر — عباس العقاد',
+        toBranchName: 'الفرع الرئيسي — المعادي (المعمل المركزي)',
+        courierName: 'أ. علاء محمود (مندوب نقل العينات)',
+        sampleBarcodes: ['SMP-261224-001', 'SMP-261224-002', 'SMP-261226-003'],
+        status: 'RECEIVED',
+        receivedAt: new Date(),
+        receivedById: chemistId,
+      },
+    });
+  }
+
+  const existingNotifs = await prisma.notificationLog.count({ where: { tenantId: tenant.id } });
+  if (existingNotifs === 0) {
+    await prisma.notificationLog.createMany({
+      data: [
+        {
+          id: generateUuidV7(),
+          tenantId: tenant.id,
+          channel: 'WHATSAPP',
+          recipient: '01012345678',
+          messageBody: 'مرحباً أ. أحمد محمد محمود — نتائج تحاليلك المعتمدة جاهزة للتحميل من معمل النور المرجعي عبر البوابة الإلكترونية بكود 482910.',
+          status: 'SENT',
+          sentAt: new Date(),
+        },
+        {
+          id: generateUuidV7(),
+          tenantId: tenant.id,
+          channel: 'SMS',
+          recipient: '01123456789',
+          messageBody: 'معمل النور المرجعي: نتيجة تحليل TSH جاهزة ومعتمدة. كود البوابة: 771205',
+          status: 'SENT',
+          sentAt: new Date(),
+        },
+      ],
+    });
+  }
+
   console.log('🎉 Database seeding completed successfully!');
 }
 

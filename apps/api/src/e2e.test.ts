@@ -219,4 +219,39 @@ describe('LIMS Hybrid SaaS End-to-End Integration Suite', () => {
     expect(flushRes.status).toBe(201);
     expect(flushRes.data.status).toBe('CLOUD_SYNCHRONIZED');
   });
+
+  it('verifies Phase 2-4 full integration: Contracts/Claims, Doctors, Home Visits, Inventory BOM, Westgard IQC, BI Analytics & Mobile->Web Realtime Events', async () => {
+    const contracts = await api('/api/v1/contracts');
+    expect(contracts.status).toBe(200);
+    expect(contracts.data.length).toBeGreaterThanOrEqual(4);
+
+    const doctors = await api('/api/v1/doctors');
+    expect(doctors.status).toBe(200);
+    expect(doctors.data.length).toBeGreaterThanOrEqual(4);
+
+    const homeVisits = await api('/api/v1/home-visits');
+    expect(homeVisits.status).toBe(200);
+    expect(homeVisits.data.length).toBeGreaterThanOrEqual(2);
+
+    const inv = await api('/api/v1/inventory');
+    expect(inv.status).toBe(200);
+    expect(inv.data.length).toBeGreaterThanOrEqual(6);
+
+    const iqc = await api('/api/v1/quality/iqc');
+    expect(iqc.status).toBe(200);
+    const mat = iqc.data[0];
+    const qcRun = await api(`/api/v1/quality/iqc/${mat.id}/runs`, {
+      method: 'POST',
+      body: { measuredValue: 108.5, correctiveAction: 'E2E 1-3s Westgard check' },
+    });
+    expect(qcRun.status).toBe(201);
+    expect(qcRun.data.westgardStatus).toBe('REJECT_1_3S');
+
+    const bi = await api('/api/v1/analytics/bi');
+    expect(bi.status).toBe(200);
+    expect(bi.data.summary.totalRevenue).toBeGreaterThan(0);
+
+    const recentEvents = await api('/api/v1/realtime/recent', { token: null });
+    expect(recentEvents.status).toBe(200);
+  });
 });

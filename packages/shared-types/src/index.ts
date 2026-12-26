@@ -208,6 +208,8 @@ export type CreatePatientInput = z.infer<typeof CreatePatientSchema>;
 export const CreateVisitSchema = z.object({
   patientId: z.string(),
   branchId: z.string().optional(),
+  contractId: z.string().optional(),
+  referringDoctorId: z.string().optional(),
   physiologicalState: PhysiologicalStateEnum.default('NORMAL'),
   priority: z.enum(['ROUTINE', 'STAT']).default('ROUTINE'),
   testIds: z.array(z.string()).default([]),

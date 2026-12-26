@@ -1,12 +1,16 @@
-import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Patch, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Inject, NotFoundException, Param, Patch, Post } from '@nestjs/common';
 import { generateUuidV7 } from '@lims/clinical-engine';
 import { BulkRepricingRequestSchema, SingleRepriceSchema } from '@lims/shared-types';
 import { PrismaService } from '../../common/prisma.service';
+import { RealtimeService } from '../../common/realtime.service';
 import { AuthUser, CurrentUser, Roles } from '../../common/auth.guard';
 
 @Controller('api/v1/pricing')
 export class PricingController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(RealtimeService) private readonly realtime: RealtimeService,
+  ) {}
 
   /**
    * Inline single test re-pricing (shared by Web Control Panel and Lab Owner Mobile App).
@@ -68,6 +72,15 @@ export class PricingController {
       entityId: id,
       beforeData: { basePrice: existing.basePrice },
       afterData: { basePrice: body.newPrice, reason: body.reason },
+    });
+
+    this.realtime.emit({
+      tenantId: user.tenantId,
+      type: 'PRICE_UPDATED',
+      channel: body.channel,
+      summaryAr: `تعديل سعر ${existing.nameAr}: ${existing.basePrice} ← ${body.newPrice} ج.م`,
+      entityType: 'TEST_DEFINITION',
+      entityId: id,
     });
 
     return updated;
@@ -173,6 +186,15 @@ export class PricingController {
       afterData: { scope: body.scope, mode: body.mode, value: body.value, affectedCount: preview.length, reason: body.reason },
     });
 
+    this.realtime.emit({
+      tenantId: user.tenantId,
+      type: 'BULK_REPRICE_APPLIED',
+      channel: body.channel,
+      summaryAr: `إعادة تسعير جماعية (${preview.length} تحليل) عبر ${body.channel === 'MOBILE_ADMIN_APP' ? 'تطبيق الموبايل' : 'لوحة التحكم'}`,
+      entityType: 'PRICE_BATCH',
+      entityId: batchId,
+    });
+
     return {
       dryRun: false,
       batchId,
@@ -220,6 +242,15 @@ export class PricingController {
       entityType: 'PRICE_BATCH',
       entityId: batchId,
       afterData: { restoredTestsCount: entries.length },
+    });
+
+    this.realtime.emit({
+      tenantId: user.tenantId,
+      type: 'BULK_REPRICE_ROLLED_BACK',
+      channel: body?.channel ?? 'WEB_CONTROL_PANEL',
+      summaryAr: `تراجع فوري عن دفعة التسعير واستعادة ${entries.length} سعر سابق`,
+      entityType: 'PRICE_BATCH',
+      entityId: batchId,
     });
 
     return { rolledBack: true, batchId, restoredTestsCount: entries.length };

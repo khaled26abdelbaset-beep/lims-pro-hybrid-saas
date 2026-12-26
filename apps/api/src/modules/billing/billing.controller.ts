@@ -1,11 +1,15 @@
-import { Body, Controller, Get, NotFoundException, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Inject, NotFoundException, Param, Post } from '@nestjs/common';
 import { generateUuidV7 } from '@lims/clinical-engine';
 import { PrismaService } from '../../common/prisma.service';
+import { RealtimeService } from '../../common/realtime.service';
 import { AuthUser, CurrentUser, Roles } from '../../common/auth.guard';
 
 @Controller('api/v1/billing')
 export class BillingController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    @Inject(PrismaService) private readonly prisma: PrismaService,
+    @Inject(RealtimeService) private readonly realtime: RealtimeService,
+  ) {}
 
   /**
    * Real-time Executive & Operational Dashboard KPIs (consumed by BOTH Web Dashboard & Mobile Admin App).
@@ -220,6 +224,15 @@ export class BillingController {
       entityType: 'APPROVAL_REQUEST',
       entityId: id,
       afterData: { decision: body.decision, note: body.note },
+    });
+
+    this.realtime.emit({
+      tenantId: user.tenantId,
+      type: `APPROVAL_${body.decision}`,
+      channel: body.channel ?? 'MOBILE_ADMIN_APP',
+      summaryAr: `${body.decision === 'APPROVED' ? '✓ تمت الموافقة' : '✕ تم الرفض'}: ${req.titleAr}`,
+      entityType: 'APPROVAL_REQUEST',
+      entityId: id,
     });
 
     return updated;

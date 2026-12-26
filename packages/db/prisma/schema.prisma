@@ -18,23 +18,33 @@ model Tenant {
   nameEn         String   @map("name_en")
   subdomain      String   @unique
   brandingConfig Json     @default("{}") @map("branding_config")
-  status         String   @default("ACTIVE") // ACTIVE | SUSPENDED | TRIAL
+  status         String   @default("ACTIVE")
   createdAt      DateTime @default(now()) @map("created_at")
   updatedAt      DateTime @updatedAt @map("updated_at")
 
-  subscriptions    Subscription[]
-  branches         Branch[]
-  users            User[]
-  departments      LabDepartment[]
-  tests            TestDefinition[]
-  packages         TestPackage[]
-  patients         Patient[]
-  visits           Visit[]
-  cashShifts       CashShift[]
-  priceHistories   PriceHistory[]
-  approvalRequests ApprovalRequest[]
-  syncOutbox       SyncOutbox[]
-  auditLogs        AuditLog[]
+  subscriptions      Subscription[]
+  branches           Branch[]
+  users              User[]
+  departments        LabDepartment[]
+  tests              TestDefinition[]
+  packages           TestPackage[]
+  patients           Patient[]
+  visits             Visit[]
+  cashShifts         CashShift[]
+  priceHistories     PriceHistory[]
+  approvalRequests   ApprovalRequest[]
+  syncOutbox         SyncOutbox[]
+  auditLogs          AuditLog[]
+  contracts          ContractEntity[]
+  referringDoctors   ReferringDoctor[]
+  homeVisits         HomeVisit[]
+  outsourceLabs      OutsourceLab[]
+  outsourceOrders    OutsourceOrder[]
+  inventoryItems     InventoryItem[]
+  qcMaterials        QcMaterial[]
+  criticalAlerts     CriticalValueAlert[]
+  branchManifests    BranchManifest[]
+  notificationLogs   NotificationLog[]
 
   @@map("tenants")
 }
@@ -42,7 +52,7 @@ model Tenant {
 model Subscription {
   id               String    @id
   tenantId         String    @map("tenant_id")
-  planCode         String    @map("plan_code") // STARTER | PRO | ENTERPRISE
+  planCode         String    @map("plan_code")
   featureFlags     Json      @default("{}") @map("feature_flags")
   quotas           Json      @default("{}")
   signedLicenseJwt String    @map("signed_license_jwt")
@@ -136,27 +146,29 @@ model TestDefinition {
   nameEn             String   @map("name_en")
   nameAr             String   @map("name_ar")
   nameNormalized     String   @map("name_normalized")
-  testType           String   @map("test_type") // NUMERIC | PANEL | CALCULATED | QUALITATIVE | SEMI_QUANT | CULTURE | TEXT_RICH
+  testType           String   @map("test_type")
   sampleType         String   @map("sample_type")
   tubeColor          String   @map("tube_color")
-  disambiguationTag  String?  @map("disambiguation_tag") // e.g. "عينة براز — Stool" | "رقمي — Quant"
+  disambiguationTag  String?  @map("disambiguation_tag")
   tatMinutes         Int      @default(180) @map("tat_minutes")
   basePrice          Float    @map("base_price")
   prepInstructionsAr String?  @map("prep_instructions_ar")
   prepInstructionsEn String?  @map("prep_instructions_en")
   isActive           Boolean  @default(true) @map("is_active")
   isOutsourced       Boolean  @default(false) @map("is_outsourced")
+  outsourceCost      Float?   @map("outsource_cost")
   version            Int      @default(1)
   createdAt          DateTime @default(now()) @map("created_at")
   updatedAt          DateTime @updatedAt @map("updated_at")
 
-  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  department     LabDepartment   @relation(fields: [departmentId], references: [id])
+  tenant         Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  department     LabDepartment    @relation(fields: [departmentId], references: [id])
   parameters     TestParameter[]
   aliases        TestAlias[]
   packageItems   PackageItem[]
   visitOrders    VisitOrder[]
   priceHistories PriceHistory[]
+  reagentBoms    TestReagentBom[]
 
   @@unique([tenantId, code])
   @@index([tenantId, departmentId])
@@ -165,19 +177,19 @@ model TestDefinition {
 }
 
 model TestParameter {
-  id            String   @id
-  tenantId      String   @map("tenant_id")
-  testId        String   @map("test_id")
+  id            String  @id
+  tenantId      String  @map("tenant_id")
+  testId        String  @map("test_id")
   code          String
-  nameEn        String   @map("name_en")
-  nameAr        String?  @map("name_ar")
-  groupTitle    String?  @map("group_title")
+  nameEn        String  @map("name_en")
+  nameAr        String? @map("name_ar")
+  groupTitle    String? @map("group_title")
   unit          String?
-  inputType     String   @default("NUMERIC") @map("input_type") // NUMERIC | SELECT | FORMULA | TEXT | TITER
-  selectOptions Json?    @map("select_options")
-  formulaExpr   String?  @map("formula_expr")
-  decimalPlaces Int      @default(2) @map("decimal_places")
-  displayOrder  Int      @default(0) @map("display_order")
+  inputType     String  @default("NUMERIC") @map("input_type")
+  selectOptions Json?   @map("select_options")
+  formulaExpr   String? @map("formula_expr")
+  decimalPlaces Int     @default(2) @map("decimal_places")
+  displayOrder  Int     @default(0) @map("display_order")
 
   test            TestDefinition   @relation(fields: [testId], references: [id], onDelete: Cascade)
   referenceRanges ReferenceRange[]
@@ -191,7 +203,7 @@ model ReferenceRange {
   id                 String  @id
   tenantId           String  @map("tenant_id")
   parameterId        String  @map("parameter_id")
-  gender             String  @default("ANY") // MALE | FEMALE | ANY
+  gender             String  @default("ANY")
   ageMinDays         Int     @default(0) @map("age_min_days")
   ageMaxDays         Int     @default(43800) @map("age_max_days")
   physiologicalState String  @default("NORMAL") @map("physiological_state")
@@ -214,7 +226,7 @@ model TestAlias {
   aliasText       String @map("alias_text")
   aliasNormalized String @map("alias_normalized")
   aliasCompact    String @map("alias_compact")
-  aliasType       String @map("alias_type") // EN_ABBR | EN_SYNONYM | AR_OFFICIAL | AR_COLLOQUIAL | AR_PHONETIC | LOINC
+  aliasType       String @map("alias_type")
   priorityWeight  Int    @default(10) @map("priority_weight")
 
   test TestDefinition @relation(fields: [testId], references: [id], onDelete: Cascade)
@@ -277,7 +289,268 @@ model PriceHistory {
 }
 
 // =========================================================
-// 3. Patients, Visits, Samples, Results & Archive Releases
+// 3. B2B: Contracts/Insurance, Referring Doctors, Home Visits, Outsource Labs
+// =========================================================
+
+model ContractEntity {
+  id             String   @id
+  tenantId       String   @map("tenant_id")
+  code           String
+  nameAr         String   @map("name_ar")
+  nameEn         String   @map("name_en")
+  entityType     String   @default("COMPANY") // COMPANY | INSURANCE | SYNDICATE | HOSPITAL
+  discountPct    Float    @default(15) @map("discount_pct")
+  patientCopayPct Float   @default(20) @map("patient_copay_pct")
+  creditLimit    Float    @default(100000) @map("credit_limit")
+  contactPhone   String?  @map("contact_phone")
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  visits Visit[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId])
+  @@map("contract_entities")
+}
+
+model ReferringDoctor {
+  id            String   @id
+  tenantId      String   @map("tenant_id")
+  nameAr        String   @map("name_ar")
+  nameEn        String?  @map("name_en")
+  specialtyAr   String   @map("specialty_ar")
+  clinicAddress String?  @map("clinic_address")
+  phone         String?
+  commissionPct Float    @default(0) @map("commission_pct")
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  visits Visit[]
+
+  @@index([tenantId])
+  @@map("referring_doctors")
+}
+
+model HomeVisit {
+  id                 String    @id
+  tenantId           String    @map("tenant_id")
+  patientNameAr      String    @map("patient_name_ar")
+  phone              String
+  address            String
+  gpsLink            String?   @map("gps_link")
+  scheduledDate      DateTime  @map("scheduled_date")
+  timeSlot           String    @map("time_slot") // e.g. "09:00 - 11:00"
+  requestedTestCodes Json      @default("[]") @map("requested_test_codes")
+  visitFee           Float     @default(150) @map("visit_fee")
+  assignedPhlebId    String?   @map("assigned_phleb_id")
+  assignedPhlebName  String?   @map("assigned_phleb_name")
+  status             String    @default("SCHEDULED") // SCHEDULED | EN_ROUTE | COLLECTED | DELIVERED_TO_LAB | CANCELLED
+  linkedVisitId      String?   @map("linked_visit_id")
+  notes              String?
+  createdAt          DateTime  @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, scheduledDate])
+  @@map("home_visits")
+}
+
+model OutsourceLab {
+  id          String   @id
+  tenantId    String   @map("tenant_id")
+  code        String
+  nameAr      String   @map("name_ar")
+  phone       String?
+  address     String?
+  defaultCost Float    @default(120) @map("default_cost")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  orders OutsourceOrder[]
+
+  @@unique([tenantId, code])
+  @@map("outsource_labs")
+}
+
+model OutsourceOrder {
+  id             String    @id
+  tenantId       String    @map("tenant_id")
+  outsourceLabId String    @map("outsource_lab_id")
+  visitOrderId   String    @map("visit_order_id")
+  costAmount     Float     @map("cost_amount")
+  status         String    @default("DISPATCHED") // DISPATCHED | RECEIVED | SETTLED
+  dispatchedAt   DateTime  @default(now()) @map("dispatched_at")
+  receivedAt     DateTime? @map("received_at")
+  externalNotes  String?   @map("external_notes")
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  outsourceLab OutsourceLab @relation(fields: [outsourceLabId], references: [id])
+  visitOrder   VisitOrder   @relation(fields: [visitOrderId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status])
+  @@map("outsource_orders")
+}
+
+// =========================================================
+// 4. Inventory & Reagents BOM + Internal Quality Control (IQC) + Branch Manifests
+// =========================================================
+
+model InventoryItem {
+  id           String    @id
+  tenantId     String    @map("tenant_id")
+  sku          String
+  nameAr       String    @map("name_ar")
+  nameEn       String    @map("name_en")
+  category     String    // REAGENT_KIT | CONSUMABLE | TUBE | OFFICE
+  unit         String    // tests | mL | pcs | box
+  stockQty     Float     @default(0) @map("stock_qty")
+  reorderLevel Float     @default(20) @map("reorder_level")
+  unitCost     Float     @default(10) @map("unit_cost")
+  lotNumber    String?   @map("lot_number")
+  expiryDate   DateTime? @map("expiry_date")
+  supplierName String?   @map("supplier_name")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  tenant       Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  boms         TestReagentBom[]
+  transactions InventoryTransaction[]
+
+  @@unique([tenantId, sku])
+  @@index([tenantId, category])
+  @@map("inventory_items")
+}
+
+model TestReagentBom {
+  id              String @id
+  tenantId        String @map("tenant_id")
+  testId          String @map("test_id")
+  inventoryItemId String @map("inventory_item_id")
+  qtyPerTest      Float  @default(1) @map("qty_per_test")
+
+  test          TestDefinition @relation(fields: [testId], references: [id], onDelete: Cascade)
+  inventoryItem InventoryItem  @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+
+  @@unique([testId, inventoryItemId])
+  @@map("test_reagent_boms")
+}
+
+model InventoryTransaction {
+  id              String   @id
+  tenantId        String   @map("tenant_id")
+  inventoryItemId String   @map("inventory_item_id")
+  txType          String   // STOCK_IN | AUTO_CONSUME | ADJUSTMENT | EXPIRED_WRITEOFF
+  qtyDelta        Float    @map("qty_delta")
+  referenceId     String?  @map("reference_id")
+  notes           String?
+  createdById     String?  @map("created_by_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  inventoryItem InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt(sort: Desc)])
+  @@map("inventory_transactions")
+}
+
+model QcMaterial {
+  id            String   @id
+  tenantId      String   @map("tenant_id")
+  analyzerName  String   @map("analyzer_name")
+  parameterCode String   @map("parameter_code")
+  parameterName String   @map("parameter_name")
+  controlLevel  String   @map("control_level") // LEVEL_1_LOW | LEVEL_2_NORMAL | LEVEL_3_HIGH
+  lotNumber     String   @map("lot_number")
+  targetMean    Float    @map("target_mean")
+  targetSd      Float    @map("target_sd")
+  unit          String
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  runs   QcRun[]
+
+  @@index([tenantId])
+  @@map("qc_materials")
+}
+
+model QcRun {
+  id               String   @id
+  tenantId         String   @map("tenant_id")
+  qcMaterialId     String   @map("qc_material_id")
+  measuredValue    Float    @map("measured_value")
+  zScore           Float    @map("z_score")
+  westgardStatus   String   @map("westgard_status") // OK | WARNING_1_2S | REJECT_1_3S | REJECT_2_2S
+  correctiveAction String?  @map("corrective_action")
+  enteredById      String   @map("entered_by_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  qcMaterial QcMaterial @relation(fields: [qcMaterialId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, qcMaterialId, createdAt(sort: Desc)])
+  @@map("qc_runs")
+}
+
+model CriticalValueAlert {
+  id             String    @id
+  tenantId       String    @map("tenant_id")
+  visitOrderId   String    @map("visit_order_id")
+  patientNameAr  String    @map("patient_name_ar")
+  parameterName  String    @map("parameter_name")
+  criticalValue  String    @map("critical_value")
+  flag           String    // CRITICAL_HIGH | CRITICAL_LOW
+  status         String    @default("PENDING_READBACK") // PENDING_READBACK | DOCUMENTED
+  notifiedPerson String?   @map("notified_person")
+  notifyMethod   String?   @map("notify_method") // PHONE | WHATSAPP | IN_PERSON
+  readbackNotes  String?   @map("readback_notes")
+  documentedById String?   @map("documented_by_id")
+  documentedAt   DateTime? @map("documented_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status, createdAt(sort: Desc)])
+  @@map("critical_value_alerts")
+}
+
+model BranchManifest {
+  id               String    @id
+  tenantId         String    @map("tenant_id")
+  manifestCode     String    @map("manifest_code")
+  fromBranchName   String    @map("from_branch_name")
+  toBranchName     String    @map("to_branch_name")
+  courierName      String?   @map("courier_name")
+  sampleBarcodes   Json      @default("[]") @map("sample_barcodes")
+  status           String    @default("IN_TRANSIT") // IN_TRANSIT | RECEIVED
+  dispatchedAt     DateTime  @default(now()) @map("dispatched_at")
+  receivedAt       DateTime? @map("received_at")
+  receivedById     String?   @map("received_by_id")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, manifestCode])
+  @@map("branch_manifests")
+}
+
+model NotificationLog {
+  id          String    @id
+  tenantId    String    @map("tenant_id")
+  visitId     String?   @map("visit_id")
+  channel     String    // WHATSAPP | SMS | EMAIL
+  recipient   String
+  messageBody String    @map("message_body")
+  status      String    @default("SENT") // QUEUED | SENT | FAILED
+  sentAt      DateTime? @map("sent_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt(sort: Desc)])
+  @@map("notification_logs")
+}
+
+// =========================================================
+// 5. Patients, Visits, Samples, Results & Archive Releases
 // =========================================================
 
 model Patient {
@@ -290,7 +563,7 @@ model Patient {
   nationalId         String?   @map("national_id")
   phone              String
   whatsappPhone      String?   @map("whatsapp_phone")
-  gender             String    // MALE | FEMALE
+  gender             String
   dateOfBirth        DateTime  @map("date_of_birth")
   medicalNotes       Json      @default("{}") @map("medical_notes")
   deletedAt          DateTime? @map("deleted_at")
@@ -310,28 +583,34 @@ model Visit {
   tenantId            String   @map("tenant_id")
   branchId            String   @map("branch_id")
   patientId           String   @map("patient_id")
+  contractId          String?  @map("contract_id")
+  referringDoctorId   String?  @map("referring_doctor_id")
   visitNumber         String   @map("visit_number")
   ageAtVisitDays      Int      @map("age_at_visit_days")
   physiologicalState  String   @default("NORMAL") @map("physiological_state")
-  priority            String   @default("ROUTINE") // ROUTINE | STAT
+  priority            String   @default("ROUTINE")
   referringDoctorName String?  @map("referring_doctor_name")
   subtotal            Float
   discountAmount      Float    @default(0) @map("discount_amount")
   discountReason      String?  @map("discount_reason")
   netTotal            Float    @map("net_total")
+  patientShare        Float    @default(0) @map("patient_share")
+  contractShare       Float    @default(0) @map("contract_share")
   paidAmount          Float    @default(0) @map("paid_amount")
-  status              String   @default("REGISTERED") // REGISTERED | COLLECTED | IN_PROCESS | COMPLETED | CANCELLED
+  status              String   @default("REGISTERED")
   portalAccessCode    String   @map("portal_access_code")
   createdById         String   @map("created_by_id")
   createdAt           DateTime @default(now()) @map("created_at")
 
-  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  branch         Branch          @relation(fields: [branchId], references: [id])
-  patient        Patient         @relation(fields: [patientId], references: [id])
-  samples        Sample[]
-  orders         VisitOrder[]
-  payments       Payment[]
-  reportReleases ReportRelease[]
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch          Branch           @relation(fields: [branchId], references: [id])
+  patient         Patient          @relation(fields: [patientId], references: [id])
+  contract        ContractEntity?  @relation(fields: [contractId], references: [id])
+  referringDoctor ReferringDoctor? @relation(fields: [referringDoctorId], references: [id])
+  samples         Sample[]
+  orders          VisitOrder[]
+  payments        Payment[]
+  reportReleases  ReportRelease[]
 
   @@unique([tenantId, visitNumber])
   @@index([tenantId, createdAt(sort: Desc)])
@@ -349,6 +628,7 @@ model Sample {
   status          String    @default("PENDING_COLLECTION")
   rejectionReason String?   @map("rejection_reason")
   rejectionNotes  String?   @map("rejection_notes")
+  storageLocation String?   @map("storage_location")
   collectedById   String?   @map("collected_by_id")
   collectedAt     DateTime? @map("collected_at")
   receivedById    String?   @map("received_by_id")
@@ -381,11 +661,12 @@ model VisitOrder {
   amendmentReason  String?   @map("amendment_reason")
   createdAt        DateTime  @default(now()) @map("created_at")
 
-  visit         Visit          @relation(fields: [visitId], references: [id], onDelete: Cascade)
-  test          TestDefinition @relation(fields: [testId], references: [id])
-  sample        Sample?        @relation(fields: [sampleId], references: [id])
-  resultValues  ResultValue[]
-  cultureResult CultureResult?
+  visit           Visit            @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  test            TestDefinition   @relation(fields: [testId], references: [id])
+  sample          Sample?          @relation(fields: [sampleId], references: [id])
+  resultValues    ResultValue[]
+  cultureResult   CultureResult?
+  outsourceOrders OutsourceOrder[]
 
   @@index([tenantId, workflowStatus])
   @@index([tenantId, visitId])
@@ -394,18 +675,19 @@ model VisitOrder {
 }
 
 model ResultValue {
-  id            String   @id
-  tenantId      String   @map("tenant_id")
-  visitOrderId  String   @map("visit_order_id")
-  parameterId   String   @map("parameter_id")
-  rawValue      String   @map("raw_value")
-  numericValue  Float?   @map("numeric_value")
-  flag          String   @default("NORMAL")
-  unitSnapshot  String?  @map("unit_snapshot")
-  rangeSnapshot String?  @map("range_snapshot")
-  comment       String?
-  enteredById   String   @map("entered_by_id")
-  updatedAt     DateTime @updatedAt @map("updated_at")
+  id               String   @id
+  tenantId         String   @map("tenant_id")
+  visitOrderId     String   @map("visit_order_id")
+  parameterId      String   @map("parameter_id")
+  rawValue         String   @map("raw_value")
+  numericValue     Float?   @map("numeric_value")
+  flag             String   @default("NORMAL")
+  deltaAlert       String?  @map("delta_alert")
+  unitSnapshot     String?  @map("unit_snapshot")
+  rangeSnapshot    String?  @map("range_snapshot")
+  comment          String?
+  enteredById      String   @map("entered_by_id")
+  updatedAt        DateTime @updatedAt @map("updated_at")
 
   visitOrder VisitOrder    @relation(fields: [visitOrderId], references: [id], onDelete: Cascade)
   parameter  TestParameter @relation(fields: [parameterId], references: [id])
@@ -419,7 +701,7 @@ model CultureResult {
   id           String   @id
   tenantId     String   @map("tenant_id")
   visitOrderId String   @unique @map("visit_order_id")
-  growthStatus String   @map("growth_status") // NO_GROWTH | GROWTH
+  growthStatus String   @map("growth_status")
   organism     String?
   colonyCount  String?  @map("colony_count")
   gramStain    String?  @map("gram_stain")
@@ -449,7 +731,7 @@ model ReportRelease {
 }
 
 // =========================================================
-// 4. Financial Shifts, Payments, Mobile Approvals, Sync & Audit
+// 6. Financial Shifts, Payments, Mobile Approvals, Sync & Audit
 // =========================================================
 
 model CashShift {
@@ -461,7 +743,7 @@ model CashShift {
   expectedCash   Float     @default(0) @map("expected_cash")
   countedCash    Float?    @map("counted_cash")
   variance       Float?
-  status         String    @default("OPEN") // OPEN | CLOSED
+  status         String    @default("OPEN")
   openedAt       DateTime  @default(now()) @map("opened_at")
   closedAt       DateTime? @map("closed_at")
 
@@ -480,7 +762,7 @@ model Payment {
   tenantId      String   @map("tenant_id")
   visitId       String   @map("visit_id")
   shiftId       String?  @map("shift_id")
-  paymentType   String   @default("COLLECTION") // COLLECTION | REFUND
+  paymentType   String   @default("COLLECTION")
   paymentMethod String   @default("CASH")
   amount        Float
   referenceNo   String?  @map("reference_no")
@@ -513,14 +795,14 @@ model Expense {
 model ApprovalRequest {
   id            String    @id
   tenantId      String    @map("tenant_id")
-  requestType   String    @map("request_type") // DISCOUNT_OVERRIDE | REFUND | ORDER_CANCEL
+  requestType   String    @map("request_type")
   entityId      String    @map("entity_id")
   titleAr       String    @map("title_ar")
   details       Json      @default("{}")
   requestedById String    @map("requested_by_id")
-  status        String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  status        String    @default("PENDING")
   decidedById   String?   @map("decided_by_id")
-  decidedVia    String?   @map("decided_via") // WEB_CONTROL_PANEL | MOBILE_ADMIN_APP
+  decidedVia    String?   @map("decided_via")
   decisionNote  String?   @map("decision_note")
   createdAt     DateTime  @default(now()) @map("created_at")
   decidedAt     DateTime? @map("decided_at")
@@ -537,10 +819,10 @@ model SyncOutbox {
   edgeNodeId String    @map("edge_node_id")
   entityType String    @map("entity_type")
   entityId   String    @map("entity_id")
-  operation  String    // UPSERT | APPROVE | PAYMENT_SETTLED | REPRICE
+  operation  String
   payload    Json
   retryCount Int       @default(0) @map("retry_count")
-  syncStatus String    @default("PENDING") @map("sync_status") // PENDING | SYNCED | FAILED
+  syncStatus String    @default("PENDING") @map("sync_status")
   syncedAt   DateTime? @map("synced_at")
   createdAt  DateTime  @default(now()) @map("created_at")
 
@@ -555,7 +837,7 @@ model AuditLog {
   tenantId    String   @map("tenant_id")
   actorUserId String?  @map("actor_user_id")
   actorName   String?  @map("actor_name")
-  channel     String   @default("WEB") // WEB | MOBILE_ADMIN_APP | PORTAL | SYNC
+  channel     String   @default("WEB")
   action      String
   entityType  String   @map("entity_type")
   entityId    String   @map("entity_id")
